@@ -227,6 +227,7 @@ td.use .use-ed input { font: inherit; font-size: 13.5px; padding: 4px 6px; borde
 .mrstk .ln b { font-weight: 700; }
 .mrstk .tx { font-size: 11.5pt; overflow-wrap: anywhere; }
 .mrstk .tx .lb { font-weight: 700; }
+.mrstk .bl { display: inline-block; border-bottom: .2mm dotted #000; height: .9em; vertical-align: baseline; }
 
 /* ── สติกเกอร์ยาเดิมแปะตารางใบ MR 9 × 6 ซม.: แถวละ 0.85 ซม. (7 แถว/ดวง) = ช่อง "รายการยาและขนาดยา" 6 ซม. + "วิธีใช้ยา" 3 ซม.
    ตำแหน่งแถวใช้ mm ตายตัว (absolute) ให้ตรงเส้นตารางของแบบฟอร์ม — ปรับความสูงแถว/เลื่อนขึ้นลงได้ในหน้าจอ ── */
@@ -534,7 +535,7 @@ td.use .use-ed input { font: inherit; font-size: 13.5px; padding: 4px 6px; borde
   <div class="card">
     <h2>🚑 ผู้ป่วยนอกเตรียม admit — ทำยาเดิมไว้ก่อน <span class="hint" id="mdpre-meta" style="margin:0;font-weight:400"></span>
       <button class="btn btn-sm" style="margin-left:auto" onclick="loadIpd()">🔄</button></h2>
-    <div class="hint" style="margin:0 0 6px">รายชื่อ = visit ER 24 ชม.ที่ยังไม่มี AN · ยังไม่มี AN/เตียง จึงพิมพ์ได้เฉพาะสติกเกอร์ยาเดิม · พอแพทย์ admit (AN มาจาก visit เดียวกัน) เปิดชื่อในแท็บ 📋 Med Reconcile = โหลดรายการที่ทำไว้ให้เลย แล้วค่อยพิมพ์หัว MR · ไม่อยู่ในรายการ (เช่น admit จาก OPD) พิมพ์ HN เต็มในช่องค้นหา</div>
+    <div class="hint" style="margin:0 0 6px">รายชื่อ = visit ER 24 ชม.ที่ยังไม่มี AN · พิมพ์หัว MR ได้ (เตียง/AN/วัน admit เว้นว่างให้เขียนเอง) · พอแพทย์ admit (AN มาจาก visit เดียวกัน) เปิดชื่อในแท็บ 📋 Med Reconcile = โหลดรายการที่ทำไว้ให้เลย · ไม่อยู่ในรายการ (เช่น admit จาก OPD) พิมพ์ HN เต็มในช่องค้นหา</div>
     <div class="actions" style="margin:0 0 6px">
       <input type="text" id="mdpre-q" placeholder="ค้นหา ชื่อ / HN (HN เต็ม = ค้นใน HOSxP)" autocomplete="off" style="max-width:300px" oninput="renderPre()"
         onkeydown="if (event.key === 'Enter' && /^\d{5,10}$/.test(this.value.trim())) mdPreSearch(this.value.trim())">
@@ -1062,14 +1063,18 @@ function mrAge(x) {
   if (x.ageY == null || x.ageY === '') return '-';
   return y < 15 && m ? `${y} ปี ${m} ด.` : `${y} ปี`;
 }
+// ยังไม่ admit (ผู้ใช้ขอ 2026-11-30): แบบฟอร์มเดิม ข้อมูลที่ยังไม่มี (เตียง/AN/วัน admit ฯลฯ) = ช่องว่างให้เขียนเอง
+//   แพ้ยา/โรคประจำตัว: bridge รุ่นเก่าไม่ส่ง allergy/clinics มา = เว้นว่าง (ไม่พิมพ์ "ไม่มีประวัติ" ที่ยังไม่ได้ค้น)
 function mrHalf(x, mrDate, tag) {
-  const dz = x.pmh || (x.clinics || []).join(', ') || 'ไม่มีข้อมูลในระบบ';
-  const al = (x.allergy || []).length ? x.allergy.join(', ') : 'ไม่มีประวัติในระบบ';
+  const pre = !x.an, bl = w => `<span class="bl" style="width:${w}mm"></span>`;
+  const v = (t, w) => pre && (t == null || t === '' || t === '-') ? bl(w) : escHtml(t);
+  const dz = x.pmh || (x.clinics || []).join(', ') || (pre && !x.clinics ? '' : 'ไม่มีข้อมูลในระบบ');
+  const al = (x.allergy || []).length ? x.allergy.join(', ') : pre && !x.allergy ? '' : 'ไม่มีประวัติในระบบ';
   return `<div class="half">
       <div class="t"><span><b>Medication Reconciliation</b> · ${tag}</span><span>วันที่ทำ MR <b>${escHtml(thDmy(mrDate))}</b></span></div>
-      <div class="r1"><div class="nm fit" style="font-size:15pt">${escHtml(x.name || '')}</div><div class="bed">เตียง ${escHtml(x.bed || '-')}</div></div>
-      <div class="ln">HN <b>${escHtml(x.hn)}</b> · AN <b>${escHtml(x.an)}</b> · Admit <b>${escHtml(thDmy(x.regdate))}</b>${x.regtime ? ' ' + escHtml(x.regtime) : ''}</div>
-      <div class="ln">อายุ <b>${escHtml(mrAge(x))}</b> · น้ำหนัก <b>${x.bw ? escHtml(x.bw) + ' กก.' : '-'}</b></div>
+      <div class="r1"><div class="nm fit" style="font-size:15pt">${escHtml(x.name || '')}</div><div class="bed">เตียง ${v(x.bed || '-', 12)}</div></div>
+      <div class="ln">HN <b>${escHtml(x.hn)}</b> · AN <b>${v(x.an, 16)}</b> · Admit <b>${pre ? bl(15) : escHtml(thDmy(x.regdate)) + (x.regtime ? ' ' + escHtml(x.regtime) : '')}</b></div>
+      <div class="ln">อายุ <b>${v(mrAge(x), 12)}</b> · น้ำหนัก <b>${x.bw ? escHtml(x.bw) + ' กก.' : pre ? bl(10) + ' กก.' : '-'}</b></div>
       <div class="fitv" style="font-size:11.5pt">
         <div class="tx"><span class="lb">แพ้ยา:</span> ${escHtml(al)}</div>
         <div class="tx"><span class="lb">โรคประจำตัว:</span> ${escHtml(dz)}</div>
@@ -1092,6 +1097,7 @@ function stkPrint(html, fits) {
 }
 function printMr(ans) {
   const list = IPD.filter(x => ans.includes(x.an));
+  if (!list.length && MD && !MD.x.an) list.push(MD.x);   // ยังไม่ admit = หัว MR ของผู้ป่วยที่เปิดอยู่
   if (list.length) stkPrint(mrHtml(list), [mrFit]);
 }
 function mrFit(pa) {
@@ -1747,10 +1753,10 @@ function renderMd() {
   const sel = MD.items.filter(d => d.on).length;
   document.getElementById('md-meta').textContent = `${MD.x.name} · ${mdWhere(MD.x)} · เลือก ${sel}/${MD.items.length} รายการ = ${Math.ceil(sel / mdPer())} ดวง/ชุด`;
   document.getElementById('md-print').disabled = !sel;
-  // ยังไม่ admit = ยังไม่มี AN/เตียง/หอ → พิมพ์หัว MR ไม่ได้ (พิมพ์จากรายการผู้ป่วยในหลัง admit)
-  const pre = !MD.x.an, noMr = 'ยังไม่ admit — ยังไม่มี AN/เตียง พิมพ์หัว MR หลัง admit (รายการผู้ป่วยในด้านบน)';
-  document.getElementById('mrmd-print').disabled = !sel || pre;
-  document.getElementById('mr-print').disabled = pre;
+  // ยังไม่ admit = ยังไม่มี AN/เตียง → พิมพ์หัว MR ได้ (ผู้ใช้ขอ 2026-11-30) ช่องที่ยังไม่มีข้อมูลเว้นว่างให้เขียนเอง
+  const pre = !MD.x.an, noMr = 'ยังไม่ admit — หัว MR ฟอร์มเดิม เตียง/AN/วัน admit เว้นว่างให้เขียนเอง';
+  document.getElementById('mrmd-print').disabled = !sel;
+  document.getElementById('mr-print').disabled = false;
   ['mrmd-print', 'mr-print'].forEach(id => { const b = document.getElementById(id); if (pre) b.dataset.t = b.dataset.t || b.title, b.title = noMr; else if (b.dataset.t) b.title = b.dataset.t; });
   document.getElementById('md-list').innerHTML = MD.items.map((d, i) => d.ext ? `<div class="md-row ext${d.on ? '' : ' off'}">
       <input type="checkbox" ${d.on ? 'checked' : ''} onchange="mdToggle(${i}, this.checked)">
@@ -1814,7 +1820,7 @@ function mdSetsHtml() {
 }
 function printMd() { const h = mdSetsHtml(); if (h) { mdHistSave(); stkPrint(h, [mdFit]); } }
 // หัว MR + ยาเดิม คลิกเดียว (ผู้ใช้ขอ 2026-10-30): หัว MR 1 ดวง (ตัวจริง/สำเนา) ตามด้วยยาเดิมตามจำนวนชุด ในงานพิมพ์เดียว
-function printMrMd() { const h = mdSetsHtml(); if (h && MD.x.an) { mdHistSave(); stkPrint(mrHtml([MD.x]) + h, [mrFit, mdFit]); } }
+function printMrMd() { const h = mdSetsHtml(); if (h) { mdHistSave(); stkPrint(mrHtml([MD.x]) + h, [mrFit, mdFit]); } }
 function printMdGrid() { mdSaveCal(); stkPrint(mdStickers(Array(mdPer()).fill(null), true), [mdFit]); }
 // ── แก้ชื่อยา/ความแรง/วิธีใช้ของยาเดิมจาก HOSxP ก่อนพิมพ์ (ผู้ใช้ขอ 2026-11-02) — แก้เฉพาะข้อความในสติกเกอร์ ไม่แตะ HOSxP
 //   nameEdit + strEdit = ชื่อ + ความแรงที่พิมพ์ · useEdit = วิธีใช้ (พิมพ์รหัสย่อ HOSxP ได้ แปลงเป็นตัวย่อเหมือนเดิม)

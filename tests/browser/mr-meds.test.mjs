@@ -334,3 +334,31 @@ test('รายชื่อผู้ป่วยใน (หัวสติกเ
   assert.deepEqual(errors, []);
   await ctx.close();
 });
+
+test('ยังไม่ admit: พิมพ์หัว MR ฟอร์มเดิมได้ — เตียง/AN/วัน admit เว้นว่าง · แพ้ยา/โรคประจำตัว bridge เก่าไม่ส่งมา = ว่าง', async () => {
+  const { ctx, page, errors } = await openPage();
+  await page.evaluate(() => {
+    PRE = [{ an: '', vn: '6911300001', hn: '9999001', name: 'นายทดสอบ ระบบ', regdate: '2026-11-30', regtime: '09:12', dep: 'ER', ageY: 67, bw: null, pmh: '' }];
+    window.__shot = () => document.getElementById('print-area').innerHTML;
+    stkPrint = (h, fits) => { window.__mr = h; };
+  });
+  await page.evaluate(() => openMd('v6911300001'));
+  await page.waitForFunction(() => MD && MD.items.length);
+  assert.equal(await page.isDisabled('#mr-print'), false);
+  assert.equal(await page.isDisabled('#mrmd-print'), false);
+  await page.click('#mr-print');
+  const txt = await page.evaluate(() => { const d = document.createElement('div'); d.innerHTML = window.__mr; return d.innerText.replace(/\s+/g, ' '); });
+  assert.match(txt, /Medication Reconciliation · ตัวจริง/);
+  assert.match(txt, /HN 9999001 · AN · Admit/);
+  assert.match(txt, /อายุ 67 ปี · น้ำหนัก กก\./);
+  assert.doesNotMatch(txt, /ไม่มีประวัติในระบบ|ไม่มีข้อมูลในระบบ|undefined/);
+  assert.equal(await page.evaluate(() => (window.__mr.match(/class="bl"/g) || []).length), 8);   // เตียง AN admit น้ำหนัก × 2 ครึ่ง
+  // bridge ใหม่ส่ง allergy/clinics มา (ว่าง) = ค้นแล้วไม่มี
+  await page.evaluate(() => { MD.x.allergy = []; MD.x.clinics = ['คลินิกเบาหวาน']; window.__mr = ''; printMrMd(); });
+  const t2 = await page.evaluate(() => { const d = document.createElement('div'); d.innerHTML = window.__mr; return d.innerText.replace(/\s+/g, ' '); });
+  assert.match(t2, /แพ้ยา: ไม่มีประวัติในระบบ/);
+  assert.match(t2, /โรคประจำตัว: คลินิกเบาหวาน/);
+  assert.match(t2, /Amlodipine/);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});

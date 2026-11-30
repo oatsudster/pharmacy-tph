@@ -641,10 +641,20 @@ function DbMrPre($path) {
     "FROM ovst o LEFT JOIN patient p ON p.hn=o.hn LEFT JOIN kskdepartment k ON k.depcode=o.main_dep LEFT JOIN kskdepartment k2 ON k2.depcode=o.cur_dep " +
     "LEFT JOIN vn_stat v ON v.vn=o.vn LEFT JOIN opdscreen s ON s.vn=o.vn " +
     "WHERE $where AND (o.an IS NULL OR o.an='') ORDER BY o.vstdate DESC, o.vsttime DESC LIMIT 60")
+  # แพ้ยา + คลินิกโรคเรื้อรัง สำหรับหัว MR ก่อน admit (ผู้ใช้ขอ 2026-11-30) — แบบเดียวกับ DbIpdList
+  $al = @{}; $cl = @{}
+  if ($rows.Count) {
+    $hns = ($rows | ForEach-Object { "'" + [HxDb]::Digits($_['hn']) + "'" } | Select-Object -Unique) -join ','
+    $ar = DbQuery ("SELECT hn, agent FROM opd_allergy WHERE hn IN ($hns) AND IFNULL(allergy_cancel_status,'')<>'Y' ORDER BY hn, report_date")
+    foreach ($x in $ar) { $a = "$($x['agent'])".Trim(); if ($a) { $al["$($x['hn'])"] = @($al["$($x['hn'])"]) + $a } }
+    $cr = DbQuery ("SELECT m.hn, c.name FROM clinicmember m JOIN clinic c ON c.clinic=m.clinic WHERE m.hn IN ($hns) AND IFNULL(m.discharge,'')<>'Y'")
+    foreach ($x in $cr) { $c = "$($x['name'])".Trim(); if ($c) { $cl["$($x['hn'])"] = @($cl["$($x['hn'])"]) + $c } }
+  }
   [ordered]@{ ok = $true; hn = $hn; items = @($rows | ForEach-Object {
     $bw = if ("$($_['bw'])" -match '^\d+(\.\d+)?$' -and [double]$_['bw'] -gt 0) { [math]::Round([double]$_['bw'], 2) } else { $null }
     [ordered]@{ an = ''; vn = $_['vn']; hn = $_['hn']; regdate = $_['vstdate']; regtime = $_['vsttime']; dep = $_['dep']; curDep = $_['cur_dep']
-      name = $_['ptname']; ageY = $_['age_y']; ageM = $_['age_m']; bw = $bw; pmh = ("$($_['pmh'])" -replace '\s+', ' ').Trim() } }) }
+      name = $_['ptname']; ageY = $_['age_y']; ageM = $_['age_m']; bw = $bw; pmh = ("$($_['pmh'])" -replace '\s+', ' ').Trim()
+      allergy = @($al["$($_['hn'])"] | Where-Object { $_ }); clinics = @($cl["$($_['hn'])"] | Where-Object { $_ }) } }) }
 }
 # จุดตั้งต้นของยาเดิม: &an= (admit แล้ว) หรือ &vn= (ยังไม่ admit) → @{ an; vn; reg }
 function MrBase($hn, $path) {
