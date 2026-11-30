@@ -1059,8 +1059,11 @@ function HnFromTab($title) {
   if ($script:tabHnDay -ne $day) { $script:tabHn = @{}; $script:tabVn = @{}; $script:tabHnDay = $day }
   if ($script:tabHn.ContainsKey($title)) { return $script:tabHn[$title] }
   $q = if ($title -match '\[(\d{1,5})\]\s*$') { [int]$Matches[1] } else { $null }
-  $nm = (($title -replace '\s*\[\d+\]\s*$', '') -replace "[\s'`"\\%_]", '')
+  # HOSxP ตัดชื่อแท็บที่ยาว (2026-11-30 HN 4800147: แท็บ "นายวิชาญชัย บุญญานุกู[10]" ชื่อจริง "...บุญญานุกูลกิจ")
+  #   → ชื่อแท็บเป็นต้นของชื่อเต็มก็นับว่าตรง: มีคิว = คิวต้องตรงด้วย · ไม่มีคิว = ชื่อยาวพอและได้คนเดียว
+  $nm = ((($title -replace '\s*\[\d+\]\s*$', '') -replace '(…|\.{2,})$', '') -replace "[\s'`"\\%_…]", '')
   if (-not $nm) { return '' }
+  $pre = $nm.Length -ge 6
   $full = "REPLACE(CONCAT(IFNULL(p.pname,''), IFNULL(p.fname,''), IFNULL(p.lname,'')), ' ', '')"
   $hn = ''
   try {
@@ -1068,11 +1071,16 @@ function HnFromTab($title) {
       $r = DbQuery ("SELECT o.hn, o.vn, $full AS nm FROM ovst o JOIN patient p ON p.hn=o.hn " +
         "WHERE o.vstdate >= CURDATE() - INTERVAL 1 DAY AND o.oqueue = $q ORDER BY o.vstdate DESC, o.vsttime DESC LIMIT 10")
       $m = @($r | Where-Object { "$($_['nm'])" -eq $nm })
+      if (-not $m.Count -and $pre) { $m = @($r | Where-Object { "$($_['nm'])".StartsWith($nm, [StringComparison]::Ordinal) }) }
       if ($m.Count) { $hn = [HxDb]::Digits($m[0]['hn']); $script:tabVn[$title] = [HxDb]::Digits($m[0]['vn']) }
     }
     if (-not $hn) {
       $r = DbQuery ("SELECT o.hn, o.vn FROM ovst o JOIN patient p ON p.hn=o.hn " +
         "WHERE o.vstdate >= CURDATE() - INTERVAL 1 DAY AND $full = '$nm' ORDER BY o.vstdate DESC, o.vsttime DESC LIMIT 5")
+      if (-not $r.Count -and $nm.Length -ge 10) {
+        $r = DbQuery ("SELECT o.hn, o.vn FROM ovst o JOIN patient p ON p.hn=o.hn " +
+          "WHERE o.vstdate >= CURDATE() - INTERVAL 1 DAY AND $full LIKE '$nm%' ORDER BY o.vstdate DESC, o.vsttime DESC LIMIT 5")
+      }
       $hns = @($r | ForEach-Object { [HxDb]::Digits($_['hn']) } | Select-Object -Unique)
       if ($hns.Count -eq 1) { $hn = $hns[0]; $script:tabVn[$title] = [HxDb]::Digits($r[0]['vn']) }   # visit ล่าสุดของคนนี้   # ชื่อซ้ำกันหลายคนวันนี้ = ไม่เดา
     }
