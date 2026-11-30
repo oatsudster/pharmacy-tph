@@ -650,11 +650,27 @@ function DbMrPre($path) {
     $cr = DbQuery ("SELECT m.hn, c.name FROM clinicmember m JOIN clinic c ON c.clinic=m.clinic WHERE m.hn IN ($hns) AND IFNULL(m.discharge,'')<>'Y'")
     foreach ($x in $cr) { $c = "$($x['name'])".Trim(); if ($c) { $cl["$($x['hn'])"] = @($cl["$($x['hn'])"]) + $c } }
   }
+  # สัญญาณ "น่าจะ admit" (ผู้ใช้ขอ 2026-11-30): แล็บที่สั่งใน visit นี้ — ER 90 วัน: สั่ง Electrolyte = 86% ของคนที่ admit,
+  #   สั่งแล้ว admit จริง 68% · เห็นก่อนออก AN ~37 นาที (ค่ากลาง) · BUN/Cr 60% · Hemoculture 72%
+  #   (สถานะออกจาก ER "Admit" / ovstost 02 ลงพร้อมออก AN · ipt_admit_queue เลิกใช้ตั้งแต่ ก.ย. 67 — ใช้เตือนล่วงหน้าไม่ได้)
+  $lab = @{}
+  if ($rows.Count) {
+    $vns = ($rows | ForEach-Object { "'" + [HxDb]::Digits($_['vn']) + "'" }) -join ','
+    foreach ($x in (DbQuery ("SELECT h.vn, MAX(i.lab_items_name IN ('Sodium','Potassium','Chloride','CO2')) AS el, " +
+        "MAX(i.lab_items_name IN ('BUN','Creatinine')) AS rf, MAX(i.lab_items_name='HEMOCULTURE') AS hc, TIME_FORMAT(MIN(h.order_time),'%H:%i') AS t " +
+        "FROM lab_head h JOIN lab_order o ON o.lab_order_number=h.lab_order_number JOIN lab_items i ON i.lab_items_code=o.lab_items_code " +
+        "WHERE h.vn IN ($vns) GROUP BY h.vn"))) {
+      $l = @(); if ("$($x['el'])" -eq '1') { $l += 'Electrolyte' }; if ("$($x['rf'])" -eq '1') { $l += 'BUN/Cr' }; if ("$($x['hc'])" -eq '1') { $l += 'Hemoculture' }
+      $lab["$($x['vn'])"] = @{ labs = $l; at = "$($x['t'])" }
+    }
+  }
   [ordered]@{ ok = $true; hn = $hn; items = @($rows | ForEach-Object {
     $bw = if ("$($_['bw'])" -match '^\d+(\.\d+)?$' -and [double]$_['bw'] -gt 0) { [math]::Round([double]$_['bw'], 2) } else { $null }
+    $lb = $lab["$($_['vn'])"]
     [ordered]@{ an = ''; vn = $_['vn']; hn = $_['hn']; regdate = $_['vstdate']; regtime = $_['vsttime']; dep = $_['dep']; curDep = $_['cur_dep']
       name = $_['ptname']; ageY = $_['age_y']; ageM = $_['age_m']; bw = $bw; pmh = ("$($_['pmh'])" -replace '\s+', ' ').Trim()
-      allergy = @($al["$($_['hn'])"] | Where-Object { $_ }); clinics = @($cl["$($_['hn'])"] | Where-Object { $_ }) } }) }
+      allergy = @($al["$($_['hn'])"] | Where-Object { $_ }); clinics = @($cl["$($_['hn'])"] | Where-Object { $_ })
+      labs = if ($lb) { @($lb.labs) } else { @() }; labAt = if ($lb) { $lb.at } else { '' } } }) }
 }
 # จุดตั้งต้นของยาเดิม: &an= (admit แล้ว) หรือ &vn= (ยังไม่ admit) → @{ an; vn; reg }
 function MrBase($hn, $path) {

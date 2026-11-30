@@ -362,3 +362,25 @@ test('ยังไม่ admit: พิมพ์หัว MR ฟอร์มเ�
   assert.deepEqual(errors, []);
   await ctx.close();
 });
+
+test('Pre-admit: ⚠️ น่าจะ admit (สั่ง Electrolyte ฯลฯ) ขึ้นก่อน · มีคลินิกโรคเรื้อรังก่อนในกลุ่มเดียวกัน · bridge เก่าไม่มีป้าย', async () => {
+  const { ctx, page, errors } = await openPage();
+  await page.evaluate(() => {
+    const v = (vn, name, extra) => Object.assign({ an: '', vn, hn: '99990' + vn.slice(-2), name, regdate: '2026-11-30', regtime: '09:00', dep: 'ER' }, extra);
+    PRE = [v('6911300001', 'ก ไม่มีแล็บ', {}),
+           v('6911300002', 'ข แล็บ ไม่มีคลินิก', { labs: ['Electrolyte', 'BUN/Cr'], labAt: '09:20', clinics: [] }),
+           v('6911300003', 'ค คลินิกอย่างเดียว', { labs: [], clinics: ['คลินิกเบาหวาน'] }),
+           v('6911300004', 'ง แล็บ + คลินิก', { labs: ['Electrolyte'], labAt: '09:40', clinics: ['คลินิกความดัน'] })];
+    renderPre();
+  });
+  assert.deepEqual(await page.$$eval('#mdpre-list .mdp-row .nm', a => a.map(e => e.textContent)),
+    ['ง แล็บ + คลินิก', 'ข แล็บ ไม่มีคลินิก', 'ค คลินิกอย่างเดียว', 'ก ไม่มีแล็บ']);
+  const tags = await page.$$eval('#mdpre-list .mdp-row', rs => rs.map(r => [...r.querySelectorAll('.pre-tag')].map(t => t.textContent.trim())));
+  assert.match(tags[0][0], /⚠️ น่าจะ admit · Electrolyte 09:40 น\./);
+  assert.match(tags[0][1], /คลินิกความดัน/);
+  assert.match(tags[1][0], /Electrolyte, BUN\/Cr 09:20/);
+  assert.equal(tags[2].length, 1);
+  assert.deepEqual(tags[3], []);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});

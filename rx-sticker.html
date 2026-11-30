@@ -227,6 +227,10 @@ td.use .use-ed input { font: inherit; font-size: 13.5px; padding: 4px 6px; borde
 .mrstk .ln b { font-weight: 700; }
 .mrstk .tx { font-size: 11.5pt; overflow-wrap: anywhere; }
 .mrstk .tx .lb { font-weight: 700; }
+.pre-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
+.pre-tag { font-size: 11.5px; padding: 1px 7px; border-radius: 10px; white-space: nowrap; }
+.pre-tag.lk { background: #FDF1D6; color: #7A5A00; border: 1px solid #E8C96A; font-weight: 600; }
+.pre-tag.cl { background: #E8F2EC; color: var(--primary-dark, #124228); }
 .mrstk .bl { display: inline-block; border-bottom: .2mm dotted #000; height: .9em; vertical-align: baseline; }
 
 /* ── สติกเกอร์ยาเดิมแปะตารางใบ MR 9 × 6 ซม.: แถวละ 0.85 ซม. (7 แถว/ดวง) = ช่อง "รายการยาและขนาดยา" 6 ซม. + "วิธีใช้ยา" 3 ซม.
@@ -535,7 +539,7 @@ td.use .use-ed input { font: inherit; font-size: 13.5px; padding: 4px 6px; borde
   <div class="card">
     <h2>🚑 ผู้ป่วยนอกเตรียม admit — ทำยาเดิมไว้ก่อน <span class="hint" id="mdpre-meta" style="margin:0;font-weight:400"></span>
       <button class="btn btn-sm" style="margin-left:auto" onclick="loadIpd()">🔄</button></h2>
-    <div class="hint" style="margin:0 0 6px">รายชื่อ = visit ER 24 ชม.ที่ยังไม่มี AN · พิมพ์หัว MR ได้ (เตียง/AN/วัน admit เว้นว่างให้เขียนเอง) · พอแพทย์ admit (AN มาจาก visit เดียวกัน) เปิดชื่อในแท็บ 📋 Med Reconcile = โหลดรายการที่ทำไว้ให้เลย · ไม่อยู่ในรายการ (เช่น admit จาก OPD) พิมพ์ HN เต็มในช่องค้นหา</div>
+    <div class="hint" style="margin:0 0 6px">รายชื่อ = visit ER 24 ชม.ที่ยังไม่มี AN · ⚠️ น่าจะ admit = สั่ง Electrolyte/BUN/Cr/Hemoculture แล้ว (ขึ้นก่อน · admit จริง ~2 ใน 3) · พิมพ์หัว MR ได้ (เตียง/AN/วัน admit เว้นว่างให้เขียนเอง) · พอแพทย์ admit (AN มาจาก visit เดียวกัน) เปิดชื่อในแท็บ 📋 Med Reconcile = โหลดรายการที่ทำไว้ให้เลย · ไม่อยู่ในรายการ (เช่น admit จาก OPD) พิมพ์ HN เต็มในช่องค้นหา</div>
     <div class="actions" style="margin:0 0 6px">
       <input type="text" id="mdpre-q" placeholder="ค้นหา ชื่อ / HN (HN เต็ม = ค้นใน HOSxP)" autocomplete="off" style="max-width:300px" oninput="renderPre()"
         onkeydown="if (event.key === 'Enter' && /^\d{5,10}$/.test(this.value.trim())) mdPreSearch(this.value.trim())">
@@ -984,10 +988,20 @@ async function mdPreSearch(hn) {
   PRE_X = got.concat(PRE_X.filter(x => !got.some(g => g.vn === x.vn)));
   mdPreMerge(); ipdRecLoad(true);
 }
+// สัญญาณ "น่าจะ admit" จาก bridge /db/mrpre (labs = แล็บที่สั่งใน visit นี้) — ER 90 วัน: สั่ง Electrolyte แล้ว admit จริง 68%,
+//   เจอใน 86% ของคนที่ admit, เห็นก่อนออก AN ~37 นาที · bridge รุ่นเก่าไม่มี labs = ไม่มีป้าย
+const preLikely = x => (x.labs || []).length > 0;
+function preBadge(x) {
+  const c = (x.clinics || []).length ? `<span class="pre-tag cl" title="คลินิกโรคเรื้อรังใน HOSxP = น่าจะมียาเดิม">💊 ${escHtml(x.clinics.join(', '))}</span>` : '';
+  if (!preLikely(x)) return c ? `<div class="pre-tags">${c}</div>` : '';
+  return `<div class="pre-tags"><span class="pre-tag lk" title="สั่งแล็บที่มักสั่งก่อน admit — ER 90 วัน: สั่ง Electrolyte แล้ว admit จริง ~68% (ไม่ใช่ทุกราย)">⚠️ น่าจะ admit · ${escHtml(x.labs.join(', '))}${x.labAt ? ' ' + escHtml(x.labAt) + ' น.' : ''}</span>${c}</div>`;
+}
 function renderPre() {
   const el = document.getElementById('mdpre-list'); if (!el) return;
   const q = document.getElementById('mdpre-q').value.trim().toLowerCase();
-  const list = PRE.filter(x => !q || [x.name, x.hn, x.vn].some(v => String(v || '').toLowerCase().includes(q)));
+  // น่าจะ admit (สั่ง Electrolyte/BUN/Cr/Hemoculture ใน visit นี้) ขึ้นก่อน · มีคลินิกโรคเรื้อรัง (มียาเดิม) ก่อนในกลุ่มเดียวกัน
+  const list = PRE.filter(x => !q || [x.name, x.hn, x.vn].some(v => String(v || '').toLowerCase().includes(q)))
+    .map((x, i) => [x, i]).sort((a, b) => (preLikely(b[0]) - preLikely(a[0])) || ((b[0].clinics || []).length > 0) - ((a[0].clinics || []).length > 0) || a[1] - b[1]).map(a => a[0]);
   const adm = /^\d{5,10}$/.test(q) && IPD.find(x => x.hn === q);
   const find = /^\d{5,10}$/.test(q) && q !== PRE_HN && !adm
     ? `<button class="btn btn-sm" id="mdpre-find" onclick="mdPreSearch('${q}')">🔎 ค้น HN ${q} ใน HOSxP (visit 3 วันล่าสุดที่ยังไม่ admit)</button>` : '';
@@ -996,7 +1010,7 @@ function renderPre() {
   el.innerHTML = (find ? `<div class="actions" style="margin:0 0 6px">${find}</div>` : '') + msg + (list.map(x => { const k = mdKey(x); return `<div class="ipd-row mdp-row${k === MD_AN ? ' on' : ''}" onclick="openMd('${escHtml(k)}')">
       <div></div><div class="bed" style="font-size:13px">${escHtml(x.regtime || '-')}</div>
       <div><div class="nm">${escHtml(x.name || '-')}</div>
-        <div class="mt">HN ${escHtml(x.hn)} · ${escHtml(mdClean(x.dep) || '-')} ${escHtml(thIso(x.regdate))} ${escHtml(x.regtime || '')} น. · ยังไม่มี AN</div>${ipdRecBadge(x)}</div>
+        <div class="mt">HN ${escHtml(x.hn)} · ${escHtml(mdClean(x.dep) || '-')} ${escHtml(thIso(x.regdate))} ${escHtml(x.regtime || '')} น. · ยังไม่มี AN</div>${preBadge(x)}${ipdRecBadge(x)}</div>
       <div style="display:flex;gap:6px"><button class="btn btn-sm${k === MD_AN ? ' btn-gold' : ''}">💊 ยาเดิม</button></div>
     </div>`; }).join('') || (find || msg ? '' : `<div class="empty">${q ? 'ไม่พบตามคำค้น — พิมพ์ HN เต็มเพื่อค้นใน HOSxP' : 'ไม่มีผู้ป่วย ER ที่ยังไม่ admit ใน 24 ชม.'}</div>`));
 }
