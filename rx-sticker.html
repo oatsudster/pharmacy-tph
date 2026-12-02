@@ -1964,7 +1964,12 @@ function opdSumHtml(v, rows, pi, pn, fs, refer) {
 const OPDSUM_INHALER = /\bMDI\b|inhal|evohaler|accuhaler|turbuhaler|easyhaler|respimat|handihaler|berodual|ventolin|seroflo|seretide|symbicort|budesonide|beclomet|fluticas|spiriva|tiotrop|พ่น|สูด/i;
 const OPDSUM_NEB = /\bneb|nebul|respule|solution|\bNB\b|20 ml/i;
 const OPDSUM_ANTIINF = /amoxi|augmentin|amox.*clav|dicloxa|cloxa|cephalex|cefaz|cefdin|cefix|cefur|cefpodox|cipro|norflox|oflox|levoflox|roxithro|azithro|clarithro|erythromy|doxycyc|tetracyc|metronid|cotrimox|co-trimox|bactrim|sulfameth|clindam|penicillin|fosfomy|nitrofur|chloramphen|tobramy|acyclo|aciclo|valacic|oseltam|tamiflu|fluconaz|itraconaz|griseof/i;
+// ยาสมุนไพรไม่ใส่ในใบสรุป (ผู้ใช้ขอ 2026-12-02): ชื่อใน HOSxP ขึ้นต้นด้วยภาษาไทย = ยาสมุนไพร/แผนไทย (ขมิ้นชัน KMC, สหัสธารา SHTR,
+//   ฟ้าทะลายโจร, มะขามป้อม, ยาหอม, ไพล, พญายอ …) ยกเว้น "ยาเดิม…" (ยาที่คนไข้นำมาเอง) และตัวที่ยังรอผู้ใช้ยืนยัน (OPDSUM_HERB_ASK)
+const OPDSUM_HERB_ASK = new Set(['1460324', '1650224']);   // ยาระบายมะขามแขก (senokot), น้ำมันกัญชา — รอเภสัชยืนยัน 2026-12-02
+const opdSumHerb = it => /^\s*[฀-๿]/.test(it.name || '') && !/^\s*ยาเดิม/.test(it.name || '') && !OPDSUM_HERB_ASK.has(String(it.icode || ''));
 function opdSumToAppt(v, it) {
+  if (opdSumHerb(it)) return false;
   if (isInsulin(it)) return true;
   const nm = [it.name, it.namePrint, it.strength, it.form].join(' ');
   if (OPDSUM_INHALER.test(nm)) return !OPDSUM_NEB.test(nm + ' ' + usageLines(it).join(' '));
@@ -2002,7 +2007,7 @@ function printOpdSum(vn, refer) {
   if (!all.length) return;
   const appt = all.filter(it => opdSumToAppt(v, it));
   const items = appt.length ? appt : all;   // ไม่มียาถึงนัดเลย (เช่น ER) = พิมพ์ทุกตัวที่ติ๊กเหมือนเดิม
-  if (appt.length && appt.length < all.length) showStatus(`🧾 สรุปรายการยา: พิมพ์เฉพาะยาถึงนัด ${appt.length} รายการ · ไม่พิมพ์ยาตามอาการ/prn ${all.length - appt.length} รายการ (${all.filter(it => !appt.includes(it)).map(it => it.name).join(', ')})`);
+  if (appt.length && appt.length < all.length) showStatus(`🧾 สรุปรายการยา: พิมพ์เฉพาะยาถึงนัด ${appt.length} รายการ · ไม่พิมพ์ยาตามอาการ/prn/สมุนไพร ${all.length - appt.length} รายการ (${all.filter(it => !appt.includes(it)).map(it => it.name).join(', ')})`);
   const rows = items.map((it, k) => { const L = usageLines(it); return [hmeDrug(Object.assign({}, it, { line1: L[0], line2: L[1], line3: L[2] })), it, k + 1]; });
   // ใส่ให้เต็มดวง (ผู้ใช้ขอ 2026-11-19 — เดิมตัดที่ 6 รายการ/ดวง): ลองจำนวนดวงน้อยสุดก่อน แบ่งเท่าๆ กัน
   //   ใช้ได้ถ้าทุกแถวอยู่บรรทัดเดียวและตัวอักษรไม่ต่ำกว่า HME_FS_MIN (7pt) — ไม่งั้นเพิ่มดวง (6 รายการ/ดวงเป็นอย่างน้อยที่รับได้เสมอ)
