@@ -1956,7 +1956,7 @@ function opdSumHtml(v, rows, pi, pn, fs, refer) {
       <td class="u">${escHtml(d.use)}</td><td class="q">#${escHtml(fmtQty(i.qty))}</td></tr>`).join('')}</table></div></div></div>`;
 }
 // ใบสรุปรายการยา: เฉพาะยาที่จ่ายจนถึงนัดครั้งถัดไป + อินซูลิน (ผู้ใช้ขอ 2026-12-02) — ยาตามอาการ #10, prn, ยาฉีดครั้งเดียวไม่พิมพ์
-//   ยาพอ (จำนวน ÷ ขนาด/วัน) ≥ 80% ของวันถึงนัด = ถึงนัด · คำนวณไม่ได้ (ยาพ่น ยาหยอด) หรือไม่มีวันนัด = ใช้เกณฑ์ยาเรื้อรังของ Smart Pharmacy
+//   ยาเรื้อรังตามเกณฑ์ Smart Pharmacy (ไม่ใช่ prn/ยาตามอาการ/ยาทา/ยาฉีดครั้งเดียว) = พิมพ์ · ยาอื่นพิมพ์เมื่อยาพอ ≥ 80% ของวันถึงนัด
 function opdSumToAppt(v, it) {
   if (isInsulin(it)) return true;
   const SR = window.tphSmartRx;
@@ -1965,8 +1965,9 @@ function opdSumToAppt(v, it) {
   const pd = SR.perDayInfo(d) || {};
   if (pd.prn) return false;
   const need = v.nextDate && v.date ? Math.round((new Date(v.nextDate) - new Date(v.date)) / 864e5) : 0;
-  if (pd.units > 0 && +it.qty > 0) return need > 0 ? +it.qty / pd.units >= need * 0.8 : +it.qty / pd.units >= 28;
-  return SR.isChronic(d);
+  // ยาเรื้อรังพิมพ์เสมอแม้จำนวนน้อยกว่าวันนัด — เภสัชคลินิกหักยาเหลือของคนไข้แล้ว (ผู้ใช้ถาม 2026-12-02)
+  if (SR.isChronic(d)) return true;
+  return pd.units > 0 && +it.qty > 0 && (need > 0 ? +it.qty / pd.units >= need * 0.8 : +it.qty / pd.units >= 28);
 }
 function printOpdSum(vn, refer) {
   const v = ((CUR && CUR.visits) || []).find(x => String(x.vn) === String(vn));
