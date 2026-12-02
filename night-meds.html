@@ -104,7 +104,7 @@ td.use { font-size: 12.5px; font-weight: 600; color: var(--primary); }
 .sticker td { font-size: 8pt; line-height: 1.2; padding: .1mm 0 .2mm; border: 0; border-bottom: .2mm dotted #000; vertical-align: bottom; }
 .sticker tr:last-child td { border-bottom: 0; }
 .sticker td.q { text-align: right; white-space: nowrap; padding-left: 1.5mm; font-weight: 700; font-size: 9pt; line-height: 1.05; }
-/* วิธีใช้ย่อหลังจำนวน (ผู้ใช้ขอ 2026-12-02) — แคบ ตัดคำได้ ไม่ดันจำนวนหลุดขอบ */
+/* วิธีใช้ย่อ ก่อนจำนวน (ผู้ใช้ขอ 2026-12-02: ชื่อยา · วิธีใช้ · จำนวน) — แคบ ตัดคำได้ ไม่ดันจำนวนหลุดขอบ */
 .sticker td.u { font-size: 7pt; line-height: 1.1; padding-left: 1.5mm; max-width: 26mm; overflow-wrap: anywhere; }
 /* แปลงย่อไม่ได้ (ฉีด/น้ำเกลือ/พ่น/หยอดตา) = ข้อความไทยยาว → ตัดไว้ 2 บรรทัด ไม่ให้ดันยาตัวอื่นหลุดดวง */
 .sticker td.u .uc { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
@@ -395,9 +395,9 @@ function render() {
     const rows = p.items.map(x => `<tr class="${x.include ? '' : 'off'}">
         <td style="width:28px"><input type="checkbox" ${x.include ? 'checked' : ''} onchange="toggleItem(${x.i},this.checked)" title="นับ/ไม่นับรายการนี้"></td>
         <td>${escHtml(drugLabel(x))}</td>
+        <td class="use" title="${escHtml(x.usage || '')}">${escHtml(useAbbr(x))}</td>
         <td class="num">${escHtml(fmtQty(x.qty))}</td>
         <td>${escHtml(x.units || '')}</td>
-        <td class="use" title="${escHtml(x.usage || '')}">${escHtml(useAbbr(x))}</td>
         <td class="dose" title="${escHtml(x.usage || '')}">${escHtml(p.check.doseInfo[x.icode] || '')}</td>
         <td class="why">${escHtml(x.include ? (x.auto ? '' : 'เพิ่มเอง') : (x.why || 'ติ๊กออกเอง'))} <span style="opacity:.6">${escHtml(x.time)}</span></td>
       </tr>`).join('');
@@ -452,7 +452,7 @@ function printStickers(onlyKeys) {
       <div class="h2"><span>${p.an ? 'ยาแรกรับ AN ' + escHtml(p.an) : 'OPD/ER'}</span>
         <span>${escHtml(thD(p.first.slice(0, 10)))} ${escHtml(p.first.slice(11))} น.${pages.length > 1 ? ` (${pi + 1}/${pages.length})` : ''}</span></div>
       ${pi === 0 && warn.length ? `<div class="al">${warn.map(a => '⚠ ' + escHtml(stickerText(a.text))).join('<br>')}</div>` : ''}
-      <table>${rows.map(r => `<tr><td>${escHtml(r.label)}</td><td class="q">${escHtml(fmtQty(r.qty))} ${escHtml(shortUnit(r.units))}</td><td class="u"><div class="uc">${escHtml([...r.uses].join(' / '))}</div></td></tr>`).join('')}</table>
+      <table>${rows.map(r => `<tr><td>${escHtml(r.label)}</td><td class="u"><div class="uc">${escHtml([...r.uses].join(' / '))}</div></td><td class="q">${escHtml(fmtQty(r.qty))} ${escHtml(shortUnit(r.units))}</td></tr>`).join('')}</table>
       <div class="ft">ยาที่ใช้ไป เวรบ่าย-ดึก · คืนรถยา</div>
     </div>`).join('');
   }).join('');
