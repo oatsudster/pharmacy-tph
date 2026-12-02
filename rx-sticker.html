@@ -1949,7 +1949,7 @@ function printHme(keys) {
 //    2026-11-19: จำนวนเป็น #60 (ไม่มีหน่วย ให้ชื่อยายาวไม่ต้องขึ้นบรรทัดสอง) · ตัด VN/คิว ออก ใส่วันนัดครั้งถัดไปแทน (v.nextDate จาก bridge /db/rxsticker; bridge รุ่นเก่าไม่มี → '-')
 function opdSumHtml(v, rows, pi, pn, fs, refer) {
   // refer = สรุปยาส่งต่อ รพ.สต. (ผู้ใช้ขอ 2026-11-19): เต็มดวง 9×6 ไม่มีกรอบ 7 ซม. · แถวสองบอกว่ารับยาต่อที่ รพ.สต.
-  return `<div class="hmestk opdx${refer ? '' : ' opdsum'}" style="${refer ? 'width:101.6mm;height:59.9mm' : 'width:90mm;height:60mm'}"><div class="box"><div class="hd"><span>${refer ? 'สรุปยา ส่งต่อ รพ.สต.' : 'สรุปรายการยา'} · ${escHtml(v.name || '')}</span><span>HN ${escHtml(CUR.hn)}</span></div>
+  return `<div class="hmestk opdx${refer ? '' : ' opdsum'}" style="${refer ? 'width:101.6mm;height:59.9mm' : 'width:90mm;height:60mm'}"><div class="box"><div class="hd"><span><span class="t">${refer ? 'สรุปยา ส่งต่อ รพ.สต.' : 'สรุปรายการยา'} · </span>${escHtml(v.name || '')}</span><span>HN ${escHtml(CUR.hn)}</span></div>
     ${refer ? `<div class="hd2"><span>${v.ageY ? 'อายุ ' + escHtml(v.ageY) + ' ปี · ' : ''}รับยาต่อเนื่องที่ รพ.สต. ......................</span>
       <span>${escHtml(thIso(v.date))} · ${pn > 1 ? `แผ่น ${pi}/${pn}` : rows.total + ' รายการ'}</span></div>`
     // แถวสอง (ผู้ใช้ขอ 2026-12-02): ไม่มีอายุ → รับยาวันที่ … นัดครั้งถัดไป … ยา … รายการ
@@ -1979,6 +1979,22 @@ function opdSumToAppt(v, it) {
   if (SR.isChronic(d)) return true;
   return pd.units > 0 && +it.qty > 0 && (need > 0 ? +it.qty / pd.units >= need * 0.8 : +it.qty / pd.units >= 28);
 }
+// ชื่อคนไข้ยาวจนถูกตัด "นางวรรณา วิ…" (ผู้ใช้แจ้ง 2026-12-02): ย่อตัวอักษรหัวดวงลงถึง 90% → ตัดคำ "สรุปรายการยา ·" ออก → ย่อต่อถึง 60%
+function opdSumFitName(html) {
+  const el = hmeMeasureEl;
+  if (!el) return html;
+  el.innerHTML = html;
+  el.querySelectorAll('.hd > span:first-child').forEach(s => {
+    const over = () => s.scrollWidth > s.clientWidth + 0.5;
+    let f = 100;
+    while (over() && f > 90) { f -= 5; s.style.fontSize = f + '%'; }
+    if (over()) { const t = s.querySelector('.t'); if (t) t.remove(); f = 100; s.style.fontSize = ''; }
+    while (over() && f > 60) { f -= 5; s.style.fontSize = f + '%'; }
+  });
+  const out = el.innerHTML;
+  el.innerHTML = '';
+  return out;
+}
 function printOpdSum(vn, refer) {
   const v = ((CUR && CUR.visits) || []).find(x => String(x.vn) === String(vn));
   if (!v) return;
@@ -2007,7 +2023,7 @@ function printOpdSum(vn, refer) {
   }
   const pa = document.getElementById('print-area');
   const { fs } = fit;
-  pa.innerHTML = pages.map((rs, pi) => opdSumHtml(v, rs, pi + 1, pages.length, fs, refer)).join('') + (refer ? referNoteHtml(v) : '');
+  pa.innerHTML = opdSumFitName(pages.map((rs, pi) => opdSumHtml(v, rs, pi + 1, pages.length, fs, refer)).join('') + (refer ? referNoteHtml(v) : ''));
   // สรุปรายการยา: หน้า 9 × 6 ซม. แบบหัวสติกเกอร์รถยา IPD (ผู้ใช้ขอ 2026-11-26) — หน้า 101.6 × 59.9 กรอบพิมพ์ต่ำกว่าขอบบน ~4 มม.
   //   ส่วนหัวสติกเกอร์รถยาพิมพ์ชิดขอบบนพอดี → ตัดกรรไกร 2 ครั้ง (ขวา + ล่าง) เหมือนกัน · ส่งต่อ รพ.สต. เต็มดวงคงขนาดเดิม
   document.getElementById('page-size').textContent = refer ? '@page { size: 101.6mm 59.9mm; margin: 0; }' : '@page { size: 90mm 60mm; margin: 0; }';
