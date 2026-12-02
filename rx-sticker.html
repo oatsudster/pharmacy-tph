@@ -1965,11 +1965,13 @@ const OPDSUM_INHALER = /\bMDI\b|inhal|evohaler|accuhaler|turbuhaler|easyhaler|re
 const OPDSUM_NEB = /\bneb|nebul|respule|solution|\bNB\b|20 ml/i;
 const OPDSUM_ANTIINF = /amoxi|augmentin|amox.*clav|dicloxa|cloxa|cephalex|cefaz|cefdin|cefix|cefur|cefpodox|cipro|norflox|oflox|levoflox|roxithro|azithro|clarithro|erythromy|doxycyc|tetracyc|metronid|cotrimox|co-trimox|bactrim|sulfameth|clindam|penicillin|fosfomy|nitrofur|chloramphen|tobramy|acyclo|aciclo|valacic|oseltam|tamiflu|fluconaz|itraconaz|griseof/i;
 // ยาสมุนไพรไม่ใส่ในใบสรุป (ผู้ใช้ขอ 2026-12-02): ชื่อใน HOSxP ขึ้นต้นด้วยภาษาไทย = ยาสมุนไพร/แผนไทย (ขมิ้นชัน KMC, สหัสธารา SHTR,
-//   ฟ้าทะลายโจร, มะขามป้อม, ยาหอม, ไพล, พญายอ …) ยกเว้น "ยาเดิม…" (ยาที่คนไข้นำมาเอง) และตัวที่ยังรอผู้ใช้ยืนยัน (OPDSUM_HERB_ASK)
-const OPDSUM_HERB_ASK = new Set(['1460324', '1650224']);   // ยาระบายมะขามแขก (senokot), น้ำมันกัญชา — รอเภสัชยืนยัน 2026-12-02
-const opdSumHerb = it => /^\s*[฀-๿]/.test(it.name || '') && !/^\s*ยาเดิม/.test(it.name || '') && !OPDSUM_HERB_ASK.has(String(it.icode || ''));
+//   ฟ้าทะลายโจร, มะขามป้อม, ยาหอม, ไพล, พญายอ …) ยกเว้น "ยาเดิม…" (คงไว้) · มะขามแขก/น้ำมันกัญชา ตามที่เภสัชยืนยัน 2026-12-02 (OPDSUM_HERB_KEEP)
+const OPDSUM_SENNA = '1460324';   // ยาระบายมะขามแขก (senokot): พิมพ์เฉพาะเมื่อจ่ายถึงนัด
+const OPDSUM_HERB_KEEP = new Set([OPDSUM_SENNA, '1650224']);   // น้ำมันกัญชา: พิมพ์เสมอ
+const opdSumHerb = it => /^\s*[฀-๿]/.test(it.name || '') && !/^\s*ยาเดิม/.test(it.name || '') && !OPDSUM_HERB_KEEP.has(String(it.icode || ''));
 function opdSumToAppt(v, it) {
   if (opdSumHerb(it)) return false;
+  if (String(it.icode) === '1650224') return true;
   if (isInsulin(it)) return true;
   const nm = [it.name, it.namePrint, it.strength, it.form].join(' ');
   if (OPDSUM_INHALER.test(nm)) return !OPDSUM_NEB.test(nm + ' ' + usageLines(it).join(' '));
@@ -1981,7 +1983,7 @@ function opdSumToAppt(v, it) {
   if (pd.prn) return false;
   const need = v.nextDate && v.date ? Math.round((new Date(v.nextDate) - new Date(v.date)) / 864e5) : 0;
   // ยาเรื้อรังพิมพ์เสมอแม้จำนวนน้อยกว่าวันนัด — เภสัชคลินิกหักยาเหลือของคนไข้แล้ว (ผู้ใช้ถาม 2026-12-02)
-  if (SR.isChronic(d)) return true;
+  if (String(it.icode) !== OPDSUM_SENNA && SR.isChronic(d)) return true;
   return pd.units > 0 && +it.qty > 0 && (need > 0 ? +it.qty / pd.units >= need * 0.8 : +it.qty / pd.units >= 28);
 }
 // ชื่อคนไข้ยาวจนถูกตัด "นางวรรณา วิ…" (ผู้ใช้แจ้ง 2026-12-02): ย่อตัวอักษรหัวดวงลงถึง 90% → ตัดคำ "สรุปรายการยา ·" ออก → ย่อต่อถึง 60%
