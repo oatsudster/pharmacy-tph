@@ -161,6 +161,7 @@ td.use .use-ed input { font: inherit; font-size: 13.5px; padding: 4px 6px; borde
 /* 6pt แล้วยังล้น = ดวงนั้นกลับไปแบบเดิม (ตัดบรรทัดได้, คอลัมน์ชื่อ 38%) ดีกว่าข้อความหาย */
 .hmestk table.loose { table-layout: fixed; }
 .hmestk table.loose td { white-space: normal; overflow-wrap: anywhere; }
+.hmestk table.loose td.q { white-space: nowrap; overflow-wrap: normal; }   /* จำนวนไม่ตัดบรรทัด (#11 / 3 แตกบรรทัด ผู้ใช้แจ้ง 2026-12-02) */
 .hmestk table.loose td.n { width: 1.6em; } .hmestk table.loose td.dn { width: 38%; } .hmestk table.loose td.u { width: auto; } .hmestk table.loose td.q { width: 4.9em; }
 .hme-row { border-top: 1px solid #eef3ef; padding: 9px 4px; display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; }
 .hme-row .nm { font-weight: 600; }
@@ -174,7 +175,10 @@ td.use .use-ed input { font: inherit; font-size: 13.5px; padding: 4px 6px; borde
 .hmestk.opdsum { padding: 0; }
 .hmestk.opdsum .hd span:first-child { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .hmestk.opdsum .hd span:last-child { flex-shrink: 0; }
-.hmestk.opdsum table.loose td.q { width: 3em; }   /* จำนวนแบบ #60 ไม่มีหน่วย — คอลัมน์แคบลง */
+/* สรุปยา OPD แบบตัดบรรทัด: ชื่อยา + จำนวนอยู่บรรทัดเดียวเสมอ ตัดบรรทัดเฉพาะวิธีใช้ (ผู้ใช้ขอ 2026-12-02) */
+.hmestk.opdsum table.loose { table-layout: auto; }
+.hmestk.opdsum table.loose td.dn, .hmestk.opdsum table.loose td.q { width: auto; white-space: nowrap; overflow-wrap: normal; }
+.hmestk.opdsum table.loose td.u { width: 100%; }
 /* สรุปยา OPD: แถวชิดขึ้น ให้ 13–14 รายการลงดวงเดียวที่ 7pt (ผู้ใช้ขอ 2026-11-19 เต็มดวง) */
 .hmestk.opdx td { padding: .1mm .4mm; line-height: 1.1; }
 .hmestk:not(.opdsum) > .box { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }   /* สรุปยาส่งต่อ รพ.สต. = เต็มดวง */
@@ -1748,7 +1752,7 @@ const HME_GENERIC = {
   // ตามที่เภสัชยืนยัน 2026-11-15 (บางตัวคงชื่อการค้า/ชื่อตำรับ) · สมุนไพร + ยาเดิม…ที่ไม่มีในบัญชียา รพ. คงชื่อเดิม
   '1510003': "BERODUAL (MDI) inhaler", '1560007': "BERODUAL 20 ml solution", '1500011': "BUDESONIDE (MDI) 200 mcg",
   '1540011': "SeRoflo (MDI) 25/125", '1600013': "Augmentin 1 gm.", '1660311': "Augmentin Susp 400/57 mg/5 ml",
-  '1000084': "Co-trimoxazole 400/80 mg", '1460089': "Ergotamine/Caffeine 1/100 mg", '1480315': "Mixtard Insulin 70/30 100 IU/ml",
+  '1000084': "Co-trimoxazole 400/80 mg", '1460089': "Cafergot 1/100 mg", '1480315': "Mixtard Insulin 70/30 100 IU/ml",
   '1480316': "Mixtard Insulin 70/30 100 IU/ml", '1000200': "Insulin NPH 100 IU/ml", '1460050': "Alum milk susp.",
   '1470005': "MILK OF MAGNESIA (MOM)", '1000192': "M. CARMINATIVE", '1000194': "M.tussis (brown mixt)",
   '1460213': "AMMONIUM CARBONATE 60 ml", '1000309': "UNISON ENEMA 100 ml", '1471216': "Chlortetracycline eye oint. 1%",
