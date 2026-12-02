@@ -1957,8 +1957,15 @@ function opdSumHtml(v, rows, pi, pn, fs, refer) {
 }
 // ใบสรุปรายการยา: เฉพาะยาที่จ่ายจนถึงนัดครั้งถัดไป + อินซูลิน (ผู้ใช้ขอ 2026-12-02) — ยาตามอาการ #10, prn, ยาฉีดครั้งเดียวไม่พิมพ์
 //   ยาเรื้อรังตามเกณฑ์ Smart Pharmacy (ไม่ใช่ prn/ยาตามอาการ/ยาทา/ยาฉีดครั้งเดียว) = พิมพ์ · ยาอื่นพิมพ์เมื่อยาพอ ≥ 80% ของวันถึงนัด
+// ยาพ่น + ยาฆ่าเชื้อ (กิน/หยอด) พิมพ์เสมอแม้เป็น prn/คอร์สสั้น (ผู้ใช้ขอ 2026-12-02) — ยาพ่นแบบ NB/respule ใช้ใน รพ. ไม่นับ · ยาฉีด/ครีมไม่นับ
+const OPDSUM_INHALER = /\bMDI\b|inhal|evohaler|accuhaler|turbuhaler|easyhaler|respimat|handihaler|berodual|ventolin|seroflo|seretide|symbicort|budesonide|beclomet|fluticas|spiriva|tiotrop|พ่น|สูด/i;
+const OPDSUM_NEB = /\bneb|nebul|respule|solution|\bNB\b|20 ml/i;
+const OPDSUM_ANTIINF = /amoxi|augmentin|amox.*clav|dicloxa|cloxa|cephalex|cefaz|cefdin|cefix|cefur|cefpodox|cipro|norflox|oflox|levoflox|roxithro|azithro|clarithro|erythromy|doxycyc|tetracyc|metronid|cotrimox|co-trimox|bactrim|sulfameth|clindam|penicillin|fosfomy|nitrofur|chloramphen|tobramy|acyclo|aciclo|valacic|oseltam|tamiflu|fluconaz|itraconaz|griseof/i;
 function opdSumToAppt(v, it) {
   if (isInsulin(it)) return true;
+  const nm = [it.name, it.namePrint, it.strength, it.form].join(' ');
+  if (OPDSUM_INHALER.test(nm)) return !OPDSUM_NEB.test(nm + ' ' + usageLines(it).join(' '));
+  if (OPDSUM_ANTIINF.test(nm) && !/\binj|ฉีด|\bIV\b|\bIM\b|cream|ครีม|oint|ขี้ผึ้ง|\bgel\b/i.test(nm + ' ' + usageLines(it).join(' '))) return true;
   const SR = window.tphSmartRx;
   if (!SR) return true;
   const d = Object.assign({}, it, { usage: usageLines(it).filter(x => x && !/^\.+$/.test(x)).join(' ') });
@@ -1976,7 +1983,7 @@ function printOpdSum(vn, refer) {
   if (!all.length) return;
   const appt = all.filter(it => opdSumToAppt(v, it));
   const items = appt.length ? appt : all;   // ไม่มียาถึงนัดเลย (เช่น ER) = พิมพ์ทุกตัวที่ติ๊กเหมือนเดิม
-  if (appt.length && appt.length < all.length) showStatus(`🧾 สรุปรายการยา: พิมพ์เฉพาะยาถึงนัด ${appt.length} รายการ · ไม่พิมพ์ยาตามอาการ ${all.length - appt.length} รายการ (${all.filter(it => !appt.includes(it)).map(it => it.name).join(', ')})`);
+  if (appt.length && appt.length < all.length) showStatus(`🧾 สรุปรายการยา: พิมพ์เฉพาะยาถึงนัด ${appt.length} รายการ · ไม่พิมพ์ยาตามอาการ/prn ${all.length - appt.length} รายการ (${all.filter(it => !appt.includes(it)).map(it => it.name).join(', ')})`);
   const rows = items.map((it, k) => { const L = usageLines(it); return [hmeDrug(Object.assign({}, it, { line1: L[0], line2: L[1], line3: L[2] })), it, k + 1]; });
   // ใส่ให้เต็มดวง (ผู้ใช้ขอ 2026-11-19 — เดิมตัดที่ 6 รายการ/ดวง): ลองจำนวนดวงน้อยสุดก่อน แบ่งเท่าๆ กัน
   //   ใช้ได้ถ้าทุกแถวอยู่บรรทัดเดียวและตัวอักษรไม่ต่ำกว่า HME_FS_MIN (7pt) — ไม่งั้นเพิ่มดวง (6 รายการ/ดวงเป็นอย่างน้อยที่รับได้เสมอ)
