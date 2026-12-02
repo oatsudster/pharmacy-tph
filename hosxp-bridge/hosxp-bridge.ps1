@@ -356,8 +356,12 @@ function DbNightMeds($path) {
   # ใช้ max(rxtime, min(เวลาคีย์, vsttime)) — ยา OPD กลางวันที่ถูกย้ายเข้า AN ตอน admit ค่ำ (คีย์ 13:47) ยังเป็นเวลากลางวัน
   # และยาเวรดึกที่ถูกแก้ตอนสาย (คีย์ 11:49) ยังอยู่ในเวร; last_modified ว่าง = vsttime, แก้ข้ามวัน = rxtime เดิม
   # (ทดสอบ ก.ย.-ต.ค. 69: เปลี่ยนเฉพาะรายการที่เวลาผิดจริง ไม่มีรายการเดิมหลุด)
+  # ยาที่คีย์ข้ามเที่ยงคืน (OPD/ER ไม่มี AN): HOSxP เก็บ rxdate = วันที่ visit แต่ rxtime = เวลาคีย์จริงหลังเที่ยงคืน
+  # เช่น มา ER 1/12 23:53 คีย์ยา 00:01 → rxdate 1/12 rxtime 00:01 = "1/12 เช้ามืด" หลุดเวร (HN 5201422 2/12/69)
+  # visit บ่าย/ค่ำ (≥12:00) แต่ rxtime ก่อนเที่ยงและก่อน vsttime → ใช้ vsttime (visit ลงทะเบียนล่วงหน้า 08:00 ไม่โดน)
   $rxt = ("IF(IFNULL(o.an,'')<>'' AND o.vstdate=o.rxdate AND o.vsttime>o.rxtime, " +
-    "IF(o.last_modified IS NULL, o.vsttime, IF(DATE(o.last_modified)=o.rxdate, GREATEST(o.rxtime, LEAST(TIME(o.last_modified), o.vsttime)), o.rxtime)), o.rxtime)")
+    "IF(o.last_modified IS NULL, o.vsttime, IF(DATE(o.last_modified)=o.rxdate, GREATEST(o.rxtime, LEAST(TIME(o.last_modified), o.vsttime)), o.rxtime)), " +
+    "IF(o.vstdate=o.rxdate AND o.vsttime>='12:00:00' AND o.rxtime<'12:00:00' AND o.rxtime<o.vsttime, o.vsttime, o.rxtime))")
   $rows = DbQuery ("SELECT o.vn, o.an, o.hn, DATE_FORMAT(o.rxdate,'%Y-%m-%d') AS rxdate, TIME_FORMAT($rxt,'%H:%i') AS rxtime, " +
     "o.dep_code, k.department, o.staff, o.icode, d.name, d.strength, d.units, d.dosageform, o.qty, " +
     "TRIM(IF(o.sp_use IS NOT NULL AND o.sp_use<>'', CONCAT_WS(' ', sp.name1, sp.name2, sp.name3), CONCAT_WS(' ', u.name1, u.name2, u.name3))) AS usage_text, " +
