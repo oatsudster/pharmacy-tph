@@ -9,8 +9,7 @@ function setup({ withParent = true } = {}) {
   const ctx = makeContext();
   if (withParent) {
     const parent = makeContext();
-    const html = read('rx-sticker.html');
-    vm.runInContext(html.slice(html.indexOf('// @shared-md-begin'), html.indexOf('// @shared-md-end')), parent);
+    vm.runInContext(read('lib/md-abbr.js'), parent);
     ctx.parent = parent;
   } else ctx.parent = ctx;
   ctx.drugLabel = x => x.drug; ctx.formGroup = () => [1, 'ยาเม็ด'];

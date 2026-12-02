@@ -26,7 +26,8 @@
 <script src="lib/hosxp-db.js"></script>
 <script src="lib/rx-check.js"></script>
 <script src="lib/renal-dose.js?v=20261120"></script>
-<script src="lib/smart-rx.js"></script>
+<script src="lib/smart-rx.js?v=20261202"></script>
+<script src="lib/md-abbr.js?v=20261202"></script>
 <style>
 :root {
   --primary:#1A5E38;--primary-dark:#124228;--primary-mid:#237A4A;
@@ -3722,6 +3723,20 @@ const SMART_CSS = `
   .sm-it.new{background:#e0f2fe}.sm-it.switch{background:#ede9fe}.sm-it.stop{background:#f3f4f6}.sm-it.strength,.sm-it.up,.sm-it.down{background:#FBF3DC}.sm-it.usage{background:#f5f3ff}
   .sm-it.high{background:#fee2e2;color:#991b1b;font-weight:600}.sm-it.warn{background:#FFFBEB;color:#92400e}.sm-it.info{background:#f0f9ff;color:#0c4a6e}
   .sm-it.ok{background:#EAF4EE;color:#124228}
+  /* ยาที่แพทย์ปรับ — ป้ายประเภทสีเข้ม + ชื่อยาตัวใหญ่ + วิธีใช้ย่อภาษาอังกฤษ เดิม → ใหม่ (ผู้ใช้ขอ 2026-12-02) */
+  .sm-it.chg{font-size:14px;padding:7px 9px;border-left:5px solid #9ca3af;margin-bottom:6px}
+  .sm-it.chg.new{border-left-color:#0369a1}.sm-it.chg.switch{border-left-color:#6d28d9}.sm-it.chg.stop{border-left-color:#4b5563}
+  .sm-it.chg.strength{border-left-color:#b45309}.sm-it.chg.up{border-left-color:#c2410c}.sm-it.chg.down{border-left-color:#0f766e}.sm-it.chg.usage{border-left-color:#7c3aed}
+  .sm-tag{display:inline-block;font-size:13px;font-weight:800;padding:1px 8px;border-radius:6px;color:#fff;margin-right:6px;vertical-align:1px;background:#6b7280}
+  .sm-tag.new{background:#0369a1}.sm-tag.switch{background:#6d28d9}.sm-tag.stop{background:#4b5563}.sm-tag.strength{background:#b45309}
+  .sm-tag.up{background:#c2410c}.sm-tag.down{background:#0f766e}.sm-tag.usage{background:#7c3aed}
+  .sm-nm{font-weight:800;font-size:15px;color:#111827}
+  .sm-use{font-family:Consolas,'Courier New',monospace;font-size:15px;font-weight:700;margin-top:4px;line-height:1.4;color:#124228}
+  .sm-use .old{color:#6b7280;font-weight:600;text-decoration:line-through}
+  .sm-use .arr{margin:0 6px;color:#374151;text-decoration:none}
+  .sm-use .lb{font-family:'Noto Sans Thai','Sarabun',sans-serif;font-size:11px;font-weight:600;color:#6b7280;margin-right:4px}
+  .sm-dose{font-size:12.5px;font-weight:700;color:#3D5A47;margin-top:2px}
+  #fl-alert .sm-bar.chg{font-size:14px}
   .sm-it .rec{font-size:11px;font-weight:400;opacity:.85}
   .sm-kid{font-size:12px;background:#F4F7F5;border-radius:7px;padding:5px 7px;margin-bottom:4px;line-height:1.5}
   .sm-kid b.bad{color:#b91c1c}
@@ -3767,6 +3782,28 @@ function smartMd(t) {
   return escHtml(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/^#{1,6}\s*(.+)$/gm, '<b>$1</b>')
     .replace(/^\s*[-*]\s+/gm, '• ').replace(/\n/g, '<br>');
 }
+// ยาที่แพทย์ปรับ 1 รายการ: [ป้ายประเภท] ชื่อยา / วิธีใช้ย่อภาษาอังกฤษ เดิม → ใหม่ (lib/md-abbr.js แบบสติกเกอร์ MR) / ขนาดต่อวัน
+// วิธีใช้ที่ย่อไม่ได้ = ข้อความไทยเดิม · ชี้เมาส์ดูวิธีใช้ภาษาไทยเต็ม
+const SMART_CHG_LB = { switch: 'เปลี่ยนยา', new: 'ยาใหม่', stop: 'หยุดยา?', strength: 'เปลี่ยนความแรง', up: 'เพิ่มขนาด', down: 'ลดขนาด', usage: 'เปลี่ยนวิธีใช้' };
+function smartAbbr(u) {
+  const t = String(u || '').replace(/\s+/g, ' ').trim();
+  if (!t) return '-';
+  try { return typeof mdAbbr === 'function' ? mdAbbr(t) || t : t; } catch (e) { return t; }
+}
+function smartChgCount(list) {
+  const ICON = { switch: '🔀', new: '🆕', stop: '⛔', strength: '💊', up: '⬆️', down: '⬇️', usage: '🔁' };
+  const n = {}; list.forEach(x => { n[x.type] = (n[x.type] || 0) + 1; });
+  return Object.keys(SMART_CHG_LB).filter(k => n[k]).map(k => `${ICON[k]} ${SMART_CHG_LB[k]} ${n[k]}`).join(' · ');
+}
+function smartChgHtml(x, ICON) {
+  const nm = String(x.text || '').replace(/^[^:]+:\s*/, '');
+  const from = x.from, to = x.type === 'stop' ? null : x.drug, old = x.type === 'stop' ? x.drug : from;
+  const tip = [old && `เดิม: ${old.usage || '-'}`, to && `ใหม่: ${to.usage || '-'}`].filter(Boolean).join(' · ');
+  const use = old && to ? `<span class="old">${escHtml(smartAbbr(old.usage))}</span><span class="arr">→</span>${escHtml(smartAbbr(to.usage))}`
+    : to ? `<span class="lb">ใหม่</span>${escHtml(smartAbbr(to.usage))}` : `<span class="lb">เดิม</span><span class="old">${escHtml(smartAbbr(old.usage))}</span>`;
+  return `<div class="sm-it chg ${x.type}" title="${escHtml(tip)}"><span class="sm-tag ${x.type}">${ICON[x.type]} ${SMART_CHG_LB[x.type]}</span>`
+    + `<span class="sm-nm">${escHtml(nm)}</span><div class="sm-use">${use}</div>${x.dose ? `<div class="sm-dose">${escHtml(x.dose)}</div>` : ''}</div>`;
+}
 function renderSmart() {
   if (floatMode !== 'rph' || !floatWin || floatWin.closed) return;
   const d = floatWin.document, box = d.getElementById('fl-smart'), bar = d.getElementById('fl-alert');
@@ -3785,8 +3822,8 @@ function renderSmart() {
   const lvAll = res.alerts.concat(res.renal ? res.renal.rows : []);
   const hi = lvAll.filter(a => a.level === 'high').length, wa = lvAll.filter(a => a.level === 'warn').length;
   const nC = res.changes.length;
-  bar.innerHTML = !today.length ? '' : `<div class="sm-bar ${hi ? 'hi' : nC || wa ? 'wa' : 'ok'}">${!res.prev ? '🆕 ไม่มี visit ก่อนให้เทียบ'
-    : nC ? `🔔 แพทย์ปรับยาจาก visit ก่อน ${nC} รายการ` : '✅ ยาเหมือน visit ก่อน'}${hi ? ` · 🔴 ${hi}` : ''}${wa ? ` · 🟠 ${wa}` : ''}<span>ดูรายละเอียด ▾</span></div>`;
+  bar.innerHTML = !today.length ? '' : `<div class="sm-bar ${hi ? 'hi' : nC || wa ? 'wa' : 'ok'}${nC ? ' chg' : ''}">${!res.prev ? '🆕 ไม่มี visit ก่อนให้เทียบ'
+    : nC ? `🔔 แพทย์ปรับยา: ${smartChgCount(res.changes)}` : '✅ ยาเหมือน visit ก่อน'}${hi ? ` · 🔴 ${hi}` : ''}${wa ? ` · 🟠 ${wa}` : ''}<span>ดูรายละเอียด ▾</span></div>`;
 
   const ICON = { switch: '🔀', new: '🆕', stop: '⛔', strength: '💊', up: '⬆️', down: '⬇️', usage: '🔁' };
   const LV = { high: '🔴', warn: '🟠', info: '🟢' };
@@ -3798,7 +3835,7 @@ function renderSmart() {
   box.innerHTML = head
     + (!today.length ? `<div class="warn">ยังไม่มีใบสั่งยา visit วันนี้ในฐานข้อมูล HOSxP${c.order ? '' : ' (กำลังอ่าน…)'}</div>` : '')
     + (today.length ? `<div class="sm-sec">การเปลี่ยนแปลงยาโรคเรื้อรัง — เทียบกับ ${sel || 'ไม่มี visit ก่อน'} <span class="muted" style="font-weight:400">(ไม่นับยา stat/ยาฉีด ER/ยาบรรเทาอาการ/ยาปฏิชีวนะ)</span></div>`
-      + (res.prev ? (nC ? res.changes.map(x => `<div class="sm-it ${x.type}">${ICON[x.type]} ${escHtml(x.text)}${x.detail ? `<div class="dt">${escHtml(x.detail)}</div>` : ''}</div>`).join('')
+      + (res.prev ? (nC ? res.changes.map(x => smartChgHtml(x, ICON)).join('')
         : '<div class="sm-it info">✅ ยาโรคเรื้อรังและวิธีใช้เหมือน visit ก่อนทุกตัว</div>') : '') : '')
     + (today.length ? `<div class="sm-sec">ความเหมาะสมของยา (lab / สัญญาณชีพ / ยาตีกัน / แพ้ยา)</div>`
       + (res.alerts.length ? res.alerts.map(a => `<div class="sm-it ${a.level}">${LV[a.level]} ${escHtml(a.text)}</div>`).join('')

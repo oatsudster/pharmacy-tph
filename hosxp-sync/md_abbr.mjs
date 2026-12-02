@@ -1,5 +1,5 @@
 // ชื่อยา + วิธีใช้ย่อ + หน่วย แบบใบสรุปรายการยา OPD / ยากลับบ้าน (rx-sticker.html hmeDrug + mdAbbr + hmeUnit)
-// รันโค้ดจริงจาก rx-sticker.html ช่วง // @shared-md-begin … end และ // @shared-hme-begin … end — ไม่เขียนกติกาซ้ำ
+// รันโค้ดจริงจาก lib/md-abbr.js + rx-sticker.html ช่วง // @shared-hme-begin … end — ไม่เขียนกติกาซ้ำ
 //   node md_abbr.mjs < in.json > out.json
 //   in  = [{ icode, name, strength, namePrint, usage, units, form }]
 //   out = [{ name, use, unit, skip }]   skip = แอลกอฮอล์ (ใบสรุปไม่นับเป็นรายการยา)
@@ -16,7 +16,7 @@ const region = (tag) => {
   return html.slice(a, b);
 };
 const ctx = vm.createContext({});
-vm.runInContext(region('md') + '\n' + region('hme') +
+vm.runInContext(fs.readFileSync(path.join(ROOT, 'lib', 'md-abbr.js'), 'utf8') + '\n' + region('hme') +
   '\n;globalThis.__f = { hmeDrug, hmeUnit, HME_SKIP };', ctx);
 const { hmeDrug, hmeUnit, HME_SKIP } = ctx.__f;
 
