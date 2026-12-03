@@ -1492,9 +1492,11 @@ function mdSetsHtml() {
   const sets = Math.max(1, Math.min(4, +document.getElementById('md-sets').value || 2));
   return Array(sets).fill(0).map(() => mdStickers(rows)).join('');
 }
-function printMd() { const h = mdSetsHtml(); if (h) { mdHistSave(); stkPrint(h, [mdFit]); } }
+// ไม่มียาที่ติ๊ก = บอก (เดิมกดแล้วเงียบ ผู้ใช้แจ้ง 2026-12-03)
+const mdNone = () => showStatus(!MD ? '⚠️ ยังไม่ได้เปิดรายการยาเดิม — เลือกผู้ป่วยก่อน' : MD.items.length ? '⚠️ ยังไม่ได้ติ๊กยาเดิมที่จะพิมพ์' : '⚠️ ผู้ป่วยรายนี้ไม่มียาเดิมในรายการ — เพิ่มยาจาก visit อื่น หรือคีย์ยา รพ.อื่น ก่อนพิมพ์');
+function printMd() { const h = mdSetsHtml(); if (h) { mdHistSave(); stkPrint(h, [mdFit]); } else mdNone(); }
 // หัว MR + ยาเดิม คลิกเดียว (ผู้ใช้ขอ 2026-10-30): หัว MR 1 ดวง (ตัวจริง/สำเนา) ตามด้วยยาเดิมตามจำนวนชุด ในงานพิมพ์เดียว
-function printMrMd() { const h = mdSetsHtml(); if (h) { mdHistSave(); stkPrint(mrHtml([MD.x]) + h, [mrFit, mdFit]); } }
+function printMrMd() { const h = mdSetsHtml(); if (h) { mdHistSave(); stkPrint(mrHtml([MD.x]) + h, [mrFit, mdFit]); } else mdNone(); }
 function printMdGrid() { mdSaveCal(); stkPrint(mdStickers(Array(mdPer()).fill(null), true), [mdFit]); }
 // ── แก้ชื่อยา/ความแรง/วิธีใช้ของยาเดิมจาก HOSxP ก่อนพิมพ์ (ผู้ใช้ขอ 2026-11-02) — แก้เฉพาะข้อความในสติกเกอร์ ไม่แตะ HOSxP
 //   nameEdit + strEdit = ชื่อ + ความแรงที่พิมพ์ · useEdit = วิธีใช้ (พิมพ์รหัสย่อ HOSxP ได้ แปลงเป็นตัวย่อเหมือนเดิม)
