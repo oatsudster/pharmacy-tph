@@ -158,11 +158,9 @@ td.use .use-ed input { font: inherit; font-size: 13.5px; padding: 4px 6px; borde
 .hmestk td.dn { font-weight: 700; }
 .hmestk td.u { width: 100%; }
 .hmestk td.q { text-align: right; font-weight: 700; }
-/* 6pt แล้วยังล้น = ดวงนั้นกลับไปแบบเดิม (ตัดบรรทัดได้, คอลัมน์ชื่อ 38%) ดีกว่าข้อความหาย */
-.hmestk table.loose { table-layout: fixed; }
-.hmestk table.loose td { white-space: normal; overflow-wrap: anywhere; }
-.hmestk table.loose td.q { white-space: nowrap; overflow-wrap: normal; }   /* จำนวนไม่ตัดบรรทัด (#11 / 3 แตกบรรทัด ผู้ใช้แจ้ง 2026-12-02) */
-.hmestk table.loose td.n { width: 1.6em; } .hmestk table.loose td.dn { width: 38%; } .hmestk table.loose td.u { width: auto; } .hmestk table.loose td.q { width: 4.9em; }
+/* 6pt แล้วยังล้น = ดวงนั้นตัดบรรทัดได้ แต่เฉพาะวิธีใช้ — ชื่อยา + จำนวนอยู่บรรทัดเดียวเสมอ (#11 / 3 แตกบรรทัด ผู้ใช้แจ้ง 2026-12-02)
+   เดิม table-layout fixed + จำนวน 4.9em → "30 แค็บซูล" ล้นขอบขวา และทั้งดวงค้างที่ 7pt (ผู้ใช้แจ้ง 2026-12-03) */
+.hmestk table.loose td.u { white-space: normal; overflow-wrap: anywhere; }
 .hme-row { border-top: 1px solid #eef3ef; padding: 9px 4px; display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; }
 .hme-row .nm { font-weight: 600; }
 .hme-row .mt { font-size: 12.5px; color: var(--text-mid); }
@@ -175,10 +173,6 @@ td.use .use-ed input { font: inherit; font-size: 13.5px; padding: 4px 6px; borde
 .hmestk.opdsum { padding: 0; }
 .hmestk.opdsum .hd span:first-child { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .hmestk.opdsum .hd span:last-child { flex-shrink: 0; }
-/* สรุปยา OPD แบบตัดบรรทัด: ชื่อยา + จำนวนอยู่บรรทัดเดียวเสมอ ตัดบรรทัดเฉพาะวิธีใช้ (ผู้ใช้ขอ 2026-12-02) */
-.hmestk.opdsum table.loose { table-layout: auto; }
-.hmestk.opdsum table.loose td.dn, .hmestk.opdsum table.loose td.q { width: auto; white-space: nowrap; overflow-wrap: normal; }
-.hmestk.opdsum table.loose td.u { width: 100%; }
 /* สรุปยา OPD: แถวชิดขึ้น ให้ 13–14 รายการลงดวงเดียวที่ 7pt (ผู้ใช้ขอ 2026-11-19 เต็มดวง) */
 .hmestk.opdx td { padding: .1mm .4mm; line-height: 1.1; }
 .hmestk:not(.opdsum) > .box { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }   /* สรุปยาส่งต่อ รพ.สต. = เต็มดวง */
@@ -1888,9 +1882,11 @@ function hmeFit(build, pages) {
       });
       if (best < 0 || (rs[best][3] || fs) <= HME_ROW_MIN) {
         // ดวงนี้ทำบรรทัดเดียวไม่ได้ → แบบเดิม: ตัวอักษรเท่ากันทั้งดวง ลดจน "สูง" พอดี (ต่ำสุด 5.5pt)
-        over = small = true; rs.loose = true; rs.forEach(r => { r[3] = 0; });
-        let f = fs;
+        over = true; rs.loose = true; rs.forEach(r => { r[3] = 0; });
+        // เริ่มใหม่จาก 9pt — วิธีใช้ขึ้นบรรทัดสองได้แล้ว ไม่ต้องค้างที่ขนาดที่ย่อไว้ให้บรรทัดเดียว (ยาน้อยแต่ตัวเล็กครึ่งดวง ผู้ใช้แจ้ง 2026-12-03)
+        let f = HME_FS_MAX;
         while (f > 5.5 && !ok(rs, f)) f -= 0.25;
+        if (f < HME_FS_MIN) small = true;
         if (!ok(rs, f)) overflow = true;   // 5.5pt แล้วยังสูงเกินดวง = ข้อความหาย
         if (f !== fs) rs.forEach(r => { r[3] = f; });
         break;
@@ -2026,11 +2022,13 @@ function printOpdSum(vn, refer) {
   const fitOf = np => { const pg = split(np); return { pages: pg, fit: hmeFit(build(pg), pg) }; };
   //   ยอมให้บางแถวเล็กลงได้ถึง 6.5pt (เลขลำดับ 2 หลักกินที่เพิ่มนิดเดียว ไม่คุ้มแบ่งเป็น 2 ดวง)
   const minRow = pg => Math.min(...pg.flat().map(r => r[3] || 99));
-  const base = fitOf(maxNp), baseMin = minRow(base.pages);
+  const base = fitOf(maxNp), baseMin = minRow(base.pages), baseLoose = base.pages.some(p => p.loose);
   let pages, fit;
+  // วิธีใช้ยาวจนต้องขึ้นบรรทัดสอง (เช่น ยาหยอดตา "หยอดตาข้างที่เป็น… วันละ 4 ครั้ง") แบบแบ่งมากสุดก็ตัดบรรทัดอยู่แล้ว →
+  //   ยอมดวงน้อยลงแบบตัดบรรทัดได้ถ้าไม่ล้นความสูง (7 รายการเคยแยก 2 ดวง ดวงละครึ่ง ผู้ใช้แจ้ง 2026-12-03) — แบบเดียวกับ hmeLayout
   for (let np = 1; np <= maxNp; np++) {
     ({ pages, fit } = fitOf(np));
-    if (!fit.over && !pages.some(p => p.loose) && minRow(pages) >= Math.min(6.5, baseMin)) break;
+    if (np === maxNp || (!fit.overflow && (baseLoose || !pages.some(p => p.loose)) && minRow(pages) >= Math.min(6.5, baseMin))) break;
   }
   const pa = document.getElementById('print-area');
   const { fs } = fit;
