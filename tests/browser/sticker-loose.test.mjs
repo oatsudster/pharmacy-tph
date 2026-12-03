@@ -83,7 +83,7 @@ test('วิธีใช้ยาว: ยากลับบ้านตัวอ
     assert.equal(r.kclRes.n, 1);
     assert.deepEqual(r.kclRes.bad, []);
     assert.ok(r.kclRes.split.length <= 1, 'แยกสองบรรทัด: ' + r.kclRes.split.join(', '));
-    assert.deepEqual(r.ors, { name: 'ORS', use: '1 ซอง ละลายน้ำสุก 1 แก้ว จิบแทนน้ำ' });   // ใบสรุปใช้วิธีใช้แบบสั้น (ผู้ใช้เลือก 2026-12-03)
+    assert.deepEqual(r.ors, { name: 'ORS', use: '1 ซอง/น้ำ 1 แก้ว จิบแทนน้ำ' });   // ใบสรุปใช้วิธีใช้แบบสั้น (ผู้ใช้เลือก 2026-12-03)
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

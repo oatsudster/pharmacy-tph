@@ -1768,12 +1768,12 @@ const HME_GENERIC = {
   '1000263': "Insulin RI 100 IU/ml", '1000253': "Proctosedyl suppository",
 };
 // วิธีใช้แบบสั้นบนใบสรุป (ฉลากบนซองยายังเป็นข้อความเต็มตาม HOSxP) — ORS "1 ซอง ละลายน้ำต้มสุกที่ตั้งไว้เย็น 1 แก้ว จิบบ่อยๆ แทนน้ำ"
-//   ยาวจนต้องขึ้น 2 บรรทัด (ผู้ใช้เลือก 2026-12-03) · วิธีใช้แบบอื่นที่แพทย์เขียนเอง = ข้อความเดิม
+//   ยาวจนต้องขึ้น 2 บรรทัด → "1 ซอง/น้ำ 1 แก้ว จิบแทนน้ำ" (ผู้ใช้เลือก 2026-12-03 สั้นสุด) · วิธีใช้แบบอื่นที่แพทย์เขียนเอง = ข้อความเดิม
 const HME_USE = {
   // Mixtard (ผู้ใช้ขอ 2026-12-03): "10-0-6 u SC ac" → "10-0-6 u SC" — ใบสรุปเท่านั้น สติกเกอร์ยาเดิม MR ยังมี ac
   '1480315': u => mdAbbr(u).replace(/^(\d+-\d+-\d+ u(?: SC)?) ac$/, '$1'),
   '1480316': u => mdAbbr(u).replace(/^(\d+-\d+-\d+ u(?: SC)?) ac$/, '$1'),
-  '1000219': u => /ละลาย/.test(u) && /จิบ/.test(u) ? `${(u.match(/^\s*(\d+(?:\.\d+)?)\s*ซอง/) || [, '1'])[1]} ซอง ละลายน้ำสุก ${(u.match(/(\d+)\s*แก้ว/) || [, '1'])[1]} แก้ว จิบแทนน้ำ` : mdAbbr(u),
+  '1000219': u => /ละลาย/.test(u) && /จิบ/.test(u) ? `${(u.match(/^\s*(\d+(?:\.\d+)?)\s*ซอง/) || [, '1'])[1]} ซอง/น้ำ ${(u.match(/(\d+)\s*แก้ว/) || [, '1'])[1]} แก้ว จิบแทนน้ำ` : mdAbbr(u),
 };
 function hmeDrug(i) {
   const lines = [i.line1, i.line2, i.line3].map(x => String(x || '').replace(/\s+/g, ' ').trim()).filter(x => !dotLine(x));
@@ -1882,7 +1882,7 @@ function hmeRowsHtml(rows, qty) {
 //     แถวอื่นอยู่บรรทัดเดียวเสมอ — ไม่ย่อทั้งดวงเพราะยาตัวเดียวยาว (ORS ทั้งดวงเหลือ 7pt ผู้ใช้แจ้ง 2026-12-03)
 //   7pt แล้วยังสูงเกินดวง = ย่อทุกแถวต่อถึง 5.5pt · overflow = ยังล้น (ข้อความหาย)
 //   small = มีแถวต่ำกว่า 7pt (⚠️ ในรายการ) · over = มีแถวสองบรรทัด · rs.loose = ดวงนั้นมีแถวสองบรรทัด
-const HME_FS_MAX = 9, HME_FS_MIN = 7, HME_ROW_MIN = 6;
+const HME_FS_MAX = 9, HME_FS_MIN = 7, HME_ROW_MIN = 6, HME_ONELINE_MIN = 7.5;
 let hmeMeasureEl = null;
 function hmeFit(build, pages) {
   if (!hmeMeasureEl) {
@@ -1897,7 +1897,7 @@ function hmeFit(build, pages) {
     const bd = el.querySelector('.bd'), t = bd.querySelector('table');
     return { w: t.scrollWidth <= bd.clientWidth + 0.5, h: bd.scrollHeight <= bd.clientHeight + 1 };
   };
-  const fitPage = (rs, fs) => {
+  const fitPage = (rs, fs, noSplit) => {
     rs.forEach(r => { r[3] = 0; r[4] = false; });
     for (let g = 0; g < 400; g++) {
       const m = meas(rs, fs);
@@ -1909,12 +1909,16 @@ function hmeFit(build, pages) {
       if (best < 0) return false;
       const cur = rs[best][3] || fs;
       if (cur - 0.25 >= Math.max(HME_ROW_MIN, fs - 2)) rs[best][3] = cur - 0.25;
+      else if (noSplit) return false;
       else { rs[best][3] = 0; rs[best][4] = true; }
     }
     return false;
   };
+  // ยาทุกตัวบรรทัดเดียวก่อน ถ้าทำได้โดยทั้งดวงไม่ต่ำกว่า HME_ONELINE_MIN (ผู้ใช้เลือก 2026-12-03: ORS ยอมย่อดวงดีกว่าขึ้น 2 บรรทัด)
+  //   ไม่ได้ = 9pt แล้วให้แถวที่ยาวขึ้นสองบรรทัด (ไม่ย่อทั้งดวงเหลือ 7pt เพราะยาตัวเดียว)
   let fs = HME_FS_MAX;
-  while (fs > HME_FS_MIN && !pages.every(rs => fitPage(rs, fs))) fs -= 0.25;
+  while (fs >= HME_ONELINE_MIN && !pages.every(rs => fitPage(rs, fs, true))) fs -= 0.25;
+  if (fs < HME_ONELINE_MIN) { fs = HME_FS_MAX; while (fs > HME_FS_MIN && !pages.every(rs => fitPage(rs, fs))) fs -= 0.25; }
   let overflow = false;
   pages.forEach(rs => {
     if (fitPage(rs, fs)) return;

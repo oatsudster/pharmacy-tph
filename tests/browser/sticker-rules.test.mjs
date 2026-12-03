@@ -81,7 +81,7 @@ test('ชื่อยา/วิธีใช้/หน่วยบนใบสร
   assert.equal(r.norgesic, 'Norgesic');
   assert.deepEqual(r.mixtard, { name: 'Mixtard Insulin 70/30', use: '10-0-6 u SC' });
   assert.equal(r.mixtardHs, '10 u SC hs');
-  assert.deepEqual(r.ors, { name: 'ORS', use: '1 ซอง ละลายน้ำสุก 1 แก้ว จิบแทนน้ำ' });
+  assert.deepEqual(r.ors, { name: 'ORS', use: '1 ซอง/น้ำ 1 แก้ว จิบแทนน้ำ' });
   assert.deepEqual(r.tab, { name: 'Simvastatin 20 mg', use: '1 x 1 hs' });
   assert.equal(r.saline, 'ขวด');
   assert.equal(r.mdi, 'หลอด');
@@ -149,6 +149,22 @@ test('ใบสรุปยา OPD/HMe: เต็มดวง ยาตัวล
   assert.equal(r.h10, 1);
   assert.deepEqual(r.h10bad, []);
   assert.deepEqual(r.qbad, []);
+});
+
+test('ยากลับบ้าน 5 รายการ มี ORS + มะขามป้อม + 30 แค็บซูล: ทุกตัวบรรทัดเดียว ยอมย่อดวงได้ถึง 7.5pt (ผู้ใช้เลือก 2026-12-03)', async () => {
+  const r = await ev(() => {
+    const st = T.hme([T.it('Paracetamol', 'รับประทานครั้งละ 1 เม็ด', 'ทุก 4-6 ชั่วโมง เวลาปวดหรือมีไข้', { icode: '1000227', qty: 20 }),
+      T.it('Guaifenesin', 'รับประทานครั้งละ 1 เม็ด', 'วันละ 3 ครั้ง หลังอาหาร เช้า กลางวัน เย็น', { icode: '1590001', qty: 20 }),
+      T.it('ORS(รสส้ม)', '1 ซอง ละลายน้ำต้มสุกที่ตั้งไว้เย็น 1 แก้ว', 'จิบบ่อย ๆ แทนน้ำ', { icode: '1000219', qty: 5, units: 'ซอง' }),
+      T.it('Amoxicillin', 'รับประทานครั้งละ 1 แคปซูล', 'วันละ 3 ครั้ง หลังอาหาร เช้า กลางวัน เย็น', { icode: '1000030', qty: 30, units: 'แค็บซูล' }),
+      T.it('มะขามป้อม MKP 120 ml.', 'จิบเมื่อมีอาการไอ', '', { qty: 1, units: 'ขวด' })]);
+    const fs = st.flatMap(x => [...x.querySelectorAll('tr')].map(tr => parseFloat(tr.style.fontSize || x.querySelector('.bd').style.fontSize)));
+    return { n: st.length, split: st.flatMap(x => [...x.querySelectorAll('tr.sp1')]).length, min: Math.min(...fs), bad: T.bad(st) };
+  });
+  assert.equal(r.n, 1);
+  assert.equal(r.split, 0, 'มีแถวสองบรรทัด');
+  assert.ok(r.min >= 7.5, 'ตัวอักษร ' + r.min);
+  assert.deepEqual(r.bad, []);
 });
 
 test('ยาเดิมผู้ป่วยใน: แล็บ "น่าจะ admit" จาก bridge เป็นข้อความ ไม่ทำรายชื่อพัง · พิมพ์ตอนไม่ได้ติ๊ก = แจ้ง (3c1e84e 904dfff)', async () => {
