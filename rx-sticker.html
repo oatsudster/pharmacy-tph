@@ -1756,8 +1756,8 @@ const HME_GENERIC = {
   // ตามที่เภสัชยืนยัน 2026-11-15 (บางตัวคงชื่อการค้า/ชื่อตำรับ) · สมุนไพร + ยาเดิม…ที่ไม่มีในบัญชียา รพ. คงชื่อเดิม
   '1510003': "BERODUAL (MDI) inhaler", '1560007': "BERODUAL 20 ml solution", '1500011': "BUDESONIDE (MDI) 200 mcg",
   '1540011': "SeRoflo (MDI) 25/125", '1600013': "Augmentin 1 gm.", '1660311': "Augmentin Susp 400/57 mg/5 ml",
-  '1000084': "Co-trimoxazole 400/80 mg", '1460089': "Cafergot 1/100 mg", '1480315': "Mixtard Insulin 70/30 100 IU/ml",
-  '1480316': "Mixtard Insulin 70/30 100 IU/ml", '1000200': "Insulin NPH 100 IU/ml", '1460050': "Alum milk susp.",
+  '1000084': "Co-trimoxazole 400/80 mg", '1460089': "Cafergot 1/100 mg", '1480315': "Mixtard Insulin 70/30",
+  '1480316': "Mixtard Insulin 70/30", '1000200': "Insulin NPH 100 IU/ml", '1460050': "Alum milk susp.",
   '1470005': "MILK OF MAGNESIA (MOM)", '1000192': "M. CARMINATIVE", '1000194': "M.tussis (brown mixt)",
   '1460213': "AMMONIUM CARBONATE 60 ml", '1000309': "UNISON ENEMA 100 ml", '1471216': "Chlortetracycline eye oint. 1%",
   '1480302': "PolyOPH", '1000148': "HISTA OPH (opsil A)", '1550007': "Triferdine 150 mg",
@@ -1770,6 +1770,9 @@ const HME_GENERIC = {
 // วิธีใช้แบบสั้นบนใบสรุป (ฉลากบนซองยายังเป็นข้อความเต็มตาม HOSxP) — ORS "1 ซอง ละลายน้ำต้มสุกที่ตั้งไว้เย็น 1 แก้ว จิบบ่อยๆ แทนน้ำ"
 //   ยาวจนต้องขึ้น 2 บรรทัด (ผู้ใช้เลือก 2026-12-03) · วิธีใช้แบบอื่นที่แพทย์เขียนเอง = ข้อความเดิม
 const HME_USE = {
+  // Mixtard (ผู้ใช้ขอ 2026-12-03): "10-0-6 u SC ac" → "10-0-6 u SC" — ใบสรุปเท่านั้น สติกเกอร์ยาเดิม MR ยังมี ac
+  '1480315': u => mdAbbr(u).replace(/^(\d+-\d+-\d+ u(?: SC)?) ac$/, '$1'),
+  '1480316': u => mdAbbr(u).replace(/^(\d+-\d+-\d+ u(?: SC)?) ac$/, '$1'),
   '1000219': u => /ละลาย/.test(u) && /จิบ/.test(u) ? `${(u.match(/^\s*(\d+(?:\.\d+)?)\s*ซอง/) || [, '1'])[1]} ซอง ละลายน้ำสุก ${(u.match(/(\d+)\s*แก้ว/) || [, '1'])[1]} แก้ว จิบแทนน้ำ` : mdAbbr(u),
 };
 function hmeDrug(i) {
