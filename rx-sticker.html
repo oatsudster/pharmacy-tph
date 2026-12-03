@@ -160,7 +160,8 @@ td.use .use-ed input { font: inherit; font-size: 13.5px; padding: 4px 6px; borde
 .hmestk td.q { text-align: right; font-weight: 700; }
 /* 6pt แล้วยังล้น = ดวงนั้นตัดบรรทัดได้ แต่เฉพาะวิธีใช้ — ชื่อยา + จำนวนอยู่บรรทัดเดียวเสมอ (#11 / 3 แตกบรรทัด ผู้ใช้แจ้ง 2026-12-02)
    เดิม table-layout fixed + จำนวน 4.9em → "30 แค็บซูล" ล้นขอบขวา และทั้งดวงค้างที่ 7pt (ผู้ใช้แจ้ง 2026-12-03) */
-.hmestk table.loose td.u { white-space: normal; overflow-wrap: anywhere; }
+.hmestk tr.sp1 td { border-bottom: 0; padding-bottom: 0; }
+.hmestk tr.sp1 td.dn, .hmestk tr.sp2 td.u { white-space: normal; overflow-wrap: anywhere; }
 .hme-row { border-top: 1px solid #eef3ef; padding: 9px 4px; display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; }
 .hme-row .nm { font-weight: 600; }
 .hme-row .mt { font-size: 12.5px; color: var(--text-mid); }
@@ -1833,7 +1834,7 @@ async function loadHme() {
 }
 function hmeLongRows(o) {
   const L = hmeLayout(o);
-  return 'แถวที่ตัวอักษรเล็ก: ' + L.pages.flat().filter(r => r[3] && r[3] < HME_FS_MIN || L.pages.some(p => p.loose && p.includes(r))).map(r => `${r[0].name} · ${r[0].use} (${r[3]}pt)`).join(' / ') + (L.over ? ' — บรรทัดเดียวไม่พอ ดวงนี้พิมพ์แบบตัดบรรทัด (แก้ชื่อ/วิธีใช้ให้สั้นลงได้)' : '');
+  return 'แถวที่ตัวอักษรเล็ก: ' + L.pages.flat().filter(r => r[3] && r[3] < HME_FS_MIN || r[4]).map(r => `${r[0].name} · ${r[0].use} (${r[3]}pt)`).join(' / ') + (L.over ? ' — บรรทัดเดียวไม่พอ ดวงนี้พิมพ์แบบตัดบรรทัด (แก้ชื่อ/วิธีใช้ให้สั้นลงได้)' : '');
 }
 function renderHme() {
   const printed = hmePrinted();
@@ -1856,13 +1857,25 @@ function hmeStickerHtml(o, rows, pi, pn, w, h, fs) {
   return `<div class="hmestk" style="width:${w}mm;height:${h}mm"><div class="hd"><span>ยากลับบ้าน · ${escHtml(o.name || '')}</span><span>HN ${escHtml(o.hn)}</span></div>
     <div class="hd2"><span>AN ${escHtml(o.an)} · ${escHtml(o.ward || '')} เตียง ${escHtml(o.bed || '-')}</span>
       <span>${escHtml(thIso(o.dchdate || o.date))} · ${o.items.length} รายการ${pn > 1 ? ` (${pi}/${pn})` : ''}</span></div>
-    <div class="bd" style="font-size:${fs}pt"><table${rows.loose ? ' class="loose"' : ''}>${rows.map(([d, i, n, rfs]) => `<tr${rfs ? ` style="font-size:${rfs}pt"` : ''}><td class="n">${n}</td><td class="dn">${escHtml(d.name)}</td>
-      <td class="u">${escHtml(d.use)}</td><td class="q">${escHtml(fmtQty(i.qty))} ${escHtml(hmeUnit(i.units, i))}</td></tr>`).join('')}</table></div></div>`;   // จำนวนอยู่หลังวิธีใช้ (ผู้ใช้ขอ 2026-11-10)
+    <div class="bd" style="font-size:${fs}pt"><table>${hmeRowsHtml(rows, i => `${escHtml(fmtQty(i.qty))} ${escHtml(hmeUnit(i.units, i))}`)}</table></div></div>`;   // จำนวนอยู่หลังวิธีใช้ (ผู้ใช้ขอ 2026-11-10)
 }
-// จัดตัวอักษรให้ยาทุกแถวอยู่บรรทัดเดียว (ผู้ใช้ขอ 2026-11-15) — build(rows, fs) = HTML ของ 1 ดวง · pages = [[d, i, n], …]
-//   1) ขนาดเดียวทั้งคน: เริ่ม 9pt ลดทีละ 0.25 จนทุกดวงไม่ล้นทั้งกว้าง/สูง ต่ำสุด 7pt
-//   2) ยังล้น = ย่อเฉพาะแถวที่ชื่อยา/วิธีใช้ยาวที่สุดในคอลัมน์ (row[3]) ทีละ 0.25 ต่ำสุด 6pt — ไม่ตัดข้อความทิ้งเด็ดขาด
-//   small = มีแถวที่ต้องต่ำกว่า 7pt (ขึ้น ⚠️ ในรายการ) · over = ต่ำสุดแล้วยังล้น
+// แถวยา 1 ตัว = [d, i, n, rfs, sp] · rfs = ขนาดตัวอักษรเฉพาะแถว (0 = ตามดวง) · sp = แถวที่บรรทัดเดียวไม่พอ
+//   sp: ชื่อยา + จำนวนบรรทัดแรก วิธีใช้บรรทัดถัดไปเต็มความกว้าง — คอลัมน์ของยาตัวอื่นไม่ถูกบีบ
+//   (เดิมทั้งตารางตัดบรรทัด: ชื่อ KCl elix ยาวกินที่ วิธีใช้ "0.5 x 1 ac" ของทุกตัวตกบรรทัด ผู้ใช้แจ้ง 2026-12-03)
+function hmeRowsHtml(rows, qty) {
+  return rows.map(([d, i, n, rfs, sp], k) => {
+    const st = rfs ? ` style="font-size:${rfs}pt"` : '';
+    return sp ? `<tr class="sp1"${st}><td class="n">${n}</td><td class="dn" colspan="2">${escHtml(d.name)}</td><td class="q">${qty(i)}</td></tr>`
+        + `<tr class="sp2"${st}><td class="n"></td><td class="u" colspan="2">${escHtml(d.use)}</td><td class="q"></td></tr>`
+      : `<tr data-k="${k}"${st}><td class="n">${n}</td><td class="dn">${escHtml(d.name)}</td><td class="u">${escHtml(d.use)}</td><td class="q">${qty(i)}</td></tr>`;
+  }).join('');
+}
+// จัดตัวอักษร (ผู้ใช้ขอ 2026-11-15 ยาตัวละบรรทัดเดียว) — build(rows, fs) = HTML ของ 1 ดวง · pages = [[d, i, n], …]
+//   ขนาดดวง fs เริ่ม 9pt ลดทีละ 0.25 ถึง 7pt จนทุกดวงไม่ล้น โดยแต่ละขนาด:
+//     ล้นความกว้าง = ย่อแถวที่ชื่อยา/วิธีใช้ยาวที่สุดทีละ 0.25 (ไม่ต่ำกว่า fs − 2 และ 6pt) → ยังไม่พอ = แถวนั้นขึ้นสองบรรทัด (sp)
+//     แถวอื่นอยู่บรรทัดเดียวเสมอ — ไม่ย่อทั้งดวงเพราะยาตัวเดียวยาว (ORS ทั้งดวงเหลือ 7pt ผู้ใช้แจ้ง 2026-12-03)
+//   7pt แล้วยังสูงเกินดวง = ย่อทุกแถวต่อถึง 5.5pt · overflow = ยังล้น (ข้อความหาย)
+//   small = มีแถวต่ำกว่า 7pt (⚠️ ในรายการ) · over = มีแถวสองบรรทัด · rs.loose = ดวงนั้นมีแถวสองบรรทัด
 const HME_FS_MAX = 9, HME_FS_MIN = 7, HME_ROW_MIN = 6;
 let hmeMeasureEl = null;
 function hmeFit(build, pages) {
@@ -1873,40 +1886,43 @@ function hmeFit(build, pages) {
   }
   const el = hmeMeasureEl, rng = document.createRange();
   const textW = c => { rng.selectNodeContents(c); return rng.getBoundingClientRect().width; };
-  const ok = (rs, fs) => {
+  const meas = (rs, fs) => {
     el.innerHTML = build(rs, fs);
     const bd = el.querySelector('.bd'), t = bd.querySelector('table');
-    return t.scrollWidth <= bd.clientWidth + 0.5 && bd.scrollHeight <= bd.clientHeight + 1;
+    return { w: t.scrollWidth <= bd.clientWidth + 0.5, h: bd.scrollHeight <= bd.clientHeight + 1 };
   };
-  pages.forEach(rs => { rs.loose = false; rs.forEach(r => { r[3] = 0; }); });
-  let fs = HME_FS_MAX;
-  while (fs > HME_FS_MIN && !pages.every(rs => ok(rs, fs))) fs -= 0.25;
-  let small = false, over = false, overflow = false;
-  pages.forEach(rs => {
-    for (let guard = 0; guard < 300 && !ok(rs, fs); guard++) {
-      const trs = [...el.querySelectorAll('.bd tr')];
+  const fitPage = (rs, fs) => {
+    rs.forEach(r => { r[3] = 0; r[4] = false; });
+    for (let g = 0; g < 400; g++) {
+      const m = meas(rs, fs);
+      if (m.w) return m.h;
       let best = -1, bw = 0;
-      // แถวที่ยาวสุดเป็นตัวกำหนดความกว้าง — ถ้าแถวนั้นเล็กสุดแล้ว ย่อแถวอื่นต่อก็ไม่ช่วย (หยุด, ป้ายเตือนให้แก้เอง)
-      trs.forEach((tr, k) => {
-        [tr.querySelector('.dn'), tr.querySelector('.u')].forEach(c => { const w = c ? textW(c) : 0; if (w > bw) { bw = w; best = k; } });
+      el.querySelectorAll('.bd tr[data-k]').forEach(tr => {
+        [tr.querySelector('.dn'), tr.querySelector('.u')].forEach(c => { const w = c ? textW(c) : 0; if (w > bw) { bw = w; best = +tr.dataset.k; } });
       });
-      if (best < 0 || (rs[best][3] || fs) <= HME_ROW_MIN) {
-        // ดวงนี้ทำบรรทัดเดียวไม่ได้ → แบบเดิม: ตัวอักษรเท่ากันทั้งดวง ลดจน "สูง" พอดี (ต่ำสุด 5.5pt)
-        over = true; rs.loose = true; rs.forEach(r => { r[3] = 0; });
-        // เริ่มใหม่จาก 9pt — วิธีใช้ขึ้นบรรทัดสองได้แล้ว ไม่ต้องค้างที่ขนาดที่ย่อไว้ให้บรรทัดเดียว (ยาน้อยแต่ตัวเล็กครึ่งดวง ผู้ใช้แจ้ง 2026-12-03)
-        let f = HME_FS_MAX;
-        while (f > 5.5 && !ok(rs, f)) f -= 0.25;
-        if (f < HME_FS_MIN) small = true;
-        if (!ok(rs, f)) overflow = true;   // 5.5pt แล้วยังสูงเกินดวง = ข้อความหาย
-        if (f !== fs) rs.forEach(r => { r[3] = f; });
-        break;
-      }
-      rs[best][3] = (rs[best][3] || fs) - 0.25;
-      if (rs[best][3] < HME_FS_MIN) small = true;
+      if (best < 0) return false;
+      const cur = rs[best][3] || fs;
+      if (cur - 0.25 >= Math.max(HME_ROW_MIN, fs - 2)) rs[best][3] = cur - 0.25;
+      else { rs[best][3] = 0; rs[best][4] = true; }
     }
+    return false;
+  };
+  let fs = HME_FS_MAX;
+  while (fs > HME_FS_MIN && !pages.every(rs => fitPage(rs, fs))) fs -= 0.25;
+  let overflow = false;
+  pages.forEach(rs => {
+    if (fitPage(rs, fs)) return;
+    // 7pt แล้วยังสูงเกิน: ย่อทุกแถวพร้อมกันต่อ (ต่ำสุด 5.5pt)
+    for (let f = fs - 0.25; f >= 5.5; f -= 0.25) {
+      rs.forEach(r => { r[3] = Math.min(r[3] || fs, f); });
+      const m = meas(rs, fs); if (m.w && m.h) return;
+    }
+    overflow = true;
   });
+  pages.forEach(rs => { rs.loose = rs.some(r => r[4]); });
+  const all = pages.flat();
   el.innerHTML = '';
-  return { fs, small, over, overflow };
+  return { fs, small: all.some(r => r[3] && r[3] < HME_FS_MIN), over: pages.some(p => p.loose), overflow };
 }
 // แบ่งดวง + จัดตัวอักษรของใบยากลับบ้าน 1 ใบ (เก็บไว้ตาม key+sig — ใช้ทั้งป้าย ⚠️ ในรายการและตอนพิมพ์)
 const HME_LAYOUT = {};
@@ -1965,8 +1981,7 @@ function opdSumHtml(v, rows, pi, pn, fs, refer) {
     // แถวสอง (ผู้ใช้ขอ 2026-12-02): ไม่มีอายุ → รับยาวันที่ … นัดครั้งถัดไป … ยา … รายการ
     : `<div class="hd2"><span>รับยาวันที่ <b>${escHtml(thIso(v.date))}</b> · นัดครั้งถัดไป ${v.nextDate ? '<b>' + escHtml(thIso(v.nextDate)) + '</b>' : '-'}</span>
       <span>ยา ${rows.total} รายการ${pn > 1 ? ` · แผ่น ${pi}/${pn}` : ''}</span></div>`}
-    <div class="bd" style="font-size:${fs}pt"><table${rows.loose ? ' class="loose"' : ''}>${rows.map(([d, i, n, rfs]) => `<tr${rfs ? ` style="font-size:${rfs}pt"` : ''}><td class="n">${n}</td><td class="dn">${escHtml(d.name)}</td>
-      <td class="u">${escHtml(d.use)}</td><td class="q">#${escHtml(fmtQty(i.qty))}</td></tr>`).join('')}</table></div></div></div>`;
+    <div class="bd" style="font-size:${fs}pt"><table>${hmeRowsHtml(rows, i => '#' + escHtml(fmtQty(i.qty)))}</table></div></div></div>`;
 }
 // ใบสรุปรายการยา: เฉพาะยาที่จ่ายจนถึงนัดครั้งถัดไป + อินซูลิน (ผู้ใช้ขอ 2026-12-02) — ยาตามอาการ #10, prn, ยาฉีดครั้งเดียวไม่พิมพ์
 //   ยาเรื้อรังตามเกณฑ์ Smart Pharmacy (ไม่ใช่ prn/ยาตามอาการ/ยาทา/ยาฉีดครั้งเดียว) = พิมพ์ · ยาอื่นพิมพ์เมื่อยาพอ ≥ 80% ของวันถึงนัด

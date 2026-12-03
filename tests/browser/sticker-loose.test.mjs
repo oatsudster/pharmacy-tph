@@ -28,10 +28,22 @@ test('วิธีใช้ยาว: ยากลับบ้านตัวอ
         it(5, 'มะขามป้อม MKP 120 ml.', '', 'ขวด', 1, 'จิบเมื่อมีอาการไอ', '')] };
       HME.push(o);
       printHme([hmeKey(o)]);
+      // ข้อบังคับทุกดวง: ยาที่ไม่ได้แยกสองบรรทัด (tr[data-k]) ชื่อ+วิธีใช้อยู่บรรทัดเดียว · ไม่มีข้อความล้นกรอบ
+      const rg = document.createRange();
+      window.stkBad = list => list.flatMap(x => {
+        const bd = x.querySelector('.bd'), r = bd.getBoundingClientRect(), out = [];
+        if (bd.scrollHeight > bd.clientHeight + 1 || bd.querySelector('table').scrollWidth > bd.clientWidth + 0.5) out.push('ล้นกรอบ');
+        x.querySelectorAll('tr[data-k]').forEach(tr => ['.dn', '.u', '.q'].forEach(q => {
+          const c = tr.querySelector(q); rg.selectNodeContents(c); const b = rg.getBoundingClientRect();
+          if (b.height > parseFloat(getComputedStyle(c).fontSize) * 1.9) out.push('ตกบรรทัด: ' + c.textContent);
+          if (b.right > r.right + 0.5) out.push('ล้นขวา: ' + c.textContent);
+        }));
+        return out;
+      });
       const s = document.querySelector('#print-area .hmestk'), bd = s.querySelector('.bd');
       const qOver = [...s.querySelectorAll('td.q')].some(q => q.getBoundingClientRect().right > bd.getBoundingClientRect().right + 0.5);
       const fs = [...s.querySelectorAll('tr')].map(tr => parseFloat(getComputedStyle(tr).fontSize));
-      const hme = { n: document.querySelectorAll('#print-area .hmestk').length, qOver, minPx: Math.min(...fs) };
+      const hme = { n: document.querySelectorAll('#print-area .hmestk').length, qOver, minPx: Math.min(...fs), bad: stkBad([s]) };
 
       const items = [it(1, 'Amlodipine', '5 mg', 'เม็ด', 254, 'รับประทานครั้งละ 2 เม็ด', 'วันละ 1 ครั้ง หลังอาหารเช้า'),
         it(2, 'Simvastatin', '20 mg', 'เม็ด', 64, 'รับประทานครั้งละ ครึ่งเม็ด', 'วันละ 1 ครั้ง หลังอาหารเย็น'),
@@ -45,13 +57,32 @@ test('วิธีใช้ยาว: ยากลับบ้านตัวอ
       render();
       printOpdSum('691203');
       const st = [...document.querySelectorAll('#print-area .hmestk')];
+      const opdBad = stkBad(st);
+      // KCl elix ชื่อยาว (HN 5001280 ผู้ใช้แจ้ง 2026-12-03): วิธีใช้ยาตัวอื่นต้องไม่ถูกบีบตกบรรทัด
+      const k2 = [it(11, 'Levothyroxine', '100 mcg', 'เม็ด', 64, 'รับประทานครั้งละ ครึ่ง เม็ด', 'วันละ 1 ครั้ง ก่อนอาหาร เช้า'),
+        it(12, 'Metformin', '500 mg', 'เม็ด', 254, 'รับประทานครั้งละ 1 เม็ด', 'วันละ 2 ครั้ง หลังอาหาร เช้า-เย็น'),
+        it(13, 'Losartan', '50 mg', 'เม็ด', 127, 'รับประทานครั้งละ 1 เม็ด', 'วันละ 1 ครั้ง หลังอาหาร เช้า'),
+        it(14, 'Simvastatin', '20 mg', 'เม็ด', 64, 'รับประทานครั้งละ ครึ่ง เม็ด', 'วันละ 1 ครั้ง ก่อนนอน'),
+        it(15, 'Glipizide', '5 mg', 'เม็ด', 191, 'รับประทาน 1 เม็ด ก่อนอาหารเช้า ครึ่ง เม็ด ก่อนอาหารเย็น', ''),
+        it(16, 'Potassium chloride elix 20 mEq/15 ml', '', 'ขวด', 30, 'รับประทาน 30 ซีซี', ''),
+        it(17, 'Multivitamin (MTV)', '', 'เม็ด', 30, 'รับประทานครั้งละ 1 เม็ด', 'วันละ 1 ครั้ง หลังอาหาร เช้า')];
+      CUR = { hn: '9999003', now: '2026-12-03 10:00:00', visits: [{ vn: '691204', date: '2026-12-03', nextDate: '2027-04-08', time: '10:00', queue: '6', name: 'นายทดสอบ ระบบ', items: k2 }] };
+      k2.forEach(x => { CHECK[x.guid] = true; COPIES[x.guid] = 1; });
+      render(); printOpdSum('691204');
+      const kcl = [...document.querySelectorAll('#print-area .hmestk')];
+      const kclRes = { n: kcl.length, bad: stkBad(kcl), split: kcl.flatMap(x => [...x.querySelectorAll('tr.sp1 .dn')].map(c => c.textContent)) };
       const ors = hmeDrug({ icode: '1000219', name: 'ORS(รสส้ม)', line1: '1 ซอง ละลายน้ำต้มสุกที่ตั้งไว้เย็น 1 แก้ว', line2: 'จิบบ่อย ๆ แทนน้ำ' });
-      return { hme, opd: st.map(x => x.querySelectorAll('tr').length), ors };
+      return { hme, opd: st.map(x => x.querySelectorAll('tr.sp2').length + x.querySelectorAll('tr[data-k]').length), opdBad, kclRes, ors };
     });
     assert.equal(r.hme.n, 1);
     assert.equal(r.hme.qOver, false, 'จำนวนล้นขอบขวา');
     assert.ok(r.hme.minPx >= 8 * 96 / 72, 'ตัวอักษร ' + (r.hme.minPx * 72 / 96).toFixed(2) + 'pt');
     assert.deepEqual(r.opd, [7]);
+    assert.deepEqual(r.hme.bad, []);
+    assert.deepEqual(r.opdBad, []);
+    assert.equal(r.kclRes.n, 1);
+    assert.deepEqual(r.kclRes.bad, []);
+    assert.ok(r.kclRes.split.length <= 1, 'แยกสองบรรทัด: ' + r.kclRes.split.join(', '));
     assert.deepEqual(r.ors, { name: 'ORS', use: '1 ซอง ละลายน้ำสุก 1 แก้ว จิบแทนน้ำ' });   // ใบสรุปใช้วิธีใช้แบบสั้น (ผู้ใช้เลือก 2026-12-03)
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
