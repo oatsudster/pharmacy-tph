@@ -991,11 +991,14 @@ async function mdPreSearch(hn) {
 }
 // สัญญาณ "น่าจะ admit" จาก bridge /db/mrpre (labs = แล็บที่สั่งใน visit นี้) — ER 90 วัน: สั่ง Electrolyte แล้ว admit จริง 68%,
 //   เจอใน 86% ของคนที่ admit, เห็นก่อนออก AN ~37 นาที · bridge รุ่นเก่าไม่มี labs = ไม่มีป้าย
-const preLikely = x => (x.labs || []).length > 0;
+// bridge (PowerShell ConvertTo-Json) ส่งแล็บตัวเดียวเป็นข้อความ "BUN/Cr" และไม่มีแล็บเป็น "" ไม่ใช่ array — เดิม x.labs.join พัง
+//   ทั้งรายชื่อผู้ป่วยใน → เปิดยาเดิมไม่ขึ้น กดพิมพ์ไม่เกิดอะไร (ผู้ใช้แจ้ง 2026-12-03)
+const preLabs = x => Array.isArray(x.labs) ? x.labs : x.labs ? [String(x.labs)] : [];
+const preLikely = x => preLabs(x).length > 0;
 function preBadge(x) {
   const c = (x.clinics || []).length ? `<span class="pre-tag cl" title="คลินิกโรคเรื้อรังใน HOSxP = น่าจะมียาเดิม">💊 ${escHtml(x.clinics.join(', '))}</span>` : '';
   if (!preLikely(x)) return c ? `<div class="pre-tags">${c}</div>` : '';
-  return `<div class="pre-tags"><span class="pre-tag lk" title="สั่งแล็บที่มักสั่งก่อน admit — ER 90 วัน: สั่ง Electrolyte แล้ว admit จริง ~68% (ไม่ใช่ทุกราย)">⚠️ น่าจะ admit · ${escHtml(x.labs.join(', '))}${x.labAt ? ' ' + escHtml(x.labAt) + ' น.' : ''}</span>${c}</div>`;
+  return `<div class="pre-tags"><span class="pre-tag lk" title="สั่งแล็บที่มักสั่งก่อน admit — ER 90 วัน: สั่ง Electrolyte แล้ว admit จริง ~68% (ไม่ใช่ทุกราย)">⚠️ น่าจะ admit · ${escHtml(preLabs(x).join(', '))}${x.labAt ? ' ' + escHtml(x.labAt) + ' น.' : ''}</span>${c}</div>`;
 }
 function renderPre() {
   const el = document.getElementById('mdpre-list'); if (!el) return;
