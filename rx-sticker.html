@@ -1792,7 +1792,10 @@ function hmeDrug(i) {
 const HME_SKIP = /^\s*(ETHYL\s+)?ALCOHOL\b|แอลกอฮอล์/i;
 // หน่วยบนสติกเกอร์ยากลับบ้าน/สรุปรายการยา = หน่วยไทยตาม HOSxP (ตัดวงเล็บ) — ลองภาษาอังกฤษแล้วผู้ใช้ขอกลับเป็นไทย 2026-11-15
 // ยกเว้นยาพ่น MDI = "หลอด" (HOSxP ตั้งเป็น ขวด MDI / กล่อง)
+// หน่วยเฉพาะยา (ผู้ใช้ขอ 2026-12-03): Saline IRRIGATE HOSxP ตั้งเป็น ถุง แต่จ่ายเป็นขวด
+const HME_UNIT = { '1000214': 'ขวด' };
 function hmeUnit(u, it) {
+  if (it && HME_UNIT[String(it.icode || '')]) return HME_UNIT[String(it.icode)];
   const raw = String(u || ''), base = raw.replace(/\s*\(.*\)\s*$/, '').trim();
   if (/\bMDI\b|inhaler|evohaler|accuhaler/i.test([raw, it && it.form, it && it.name].join(' '))) return 'หลอด';
   return base;
