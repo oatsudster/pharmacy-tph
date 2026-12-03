@@ -45,12 +45,14 @@ test('วิธีใช้ยาว: ยากลับบ้านตัวอ
       render();
       printOpdSum('691203');
       const st = [...document.querySelectorAll('#print-area .hmestk')];
-      return { hme, opd: st.map(x => x.querySelectorAll('tr').length) };
+      const ors = hmeDrug({ icode: '1000219', name: 'ORS(รสส้ม)', line1: '1 ซอง ละลายน้ำต้มสุกที่ตั้งไว้เย็น 1 แก้ว', line2: 'จิบบ่อย ๆ แทนน้ำ' });
+      return { hme, opd: st.map(x => x.querySelectorAll('tr').length), ors };
     });
     assert.equal(r.hme.n, 1);
     assert.equal(r.hme.qOver, false, 'จำนวนล้นขอบขวา');
     assert.ok(r.hme.minPx >= 8 * 96 / 72, 'ตัวอักษร ' + (r.hme.minPx * 72 / 96).toFixed(2) + 'pt');
     assert.deepEqual(r.opd, [7]);
+    assert.deepEqual(r.ors, { name: 'ORS', use: '1 ซอง ละลายน้ำสุก 1 แก้ว จิบแทนน้ำ' });   // ใบสรุปใช้วิธีใช้แบบสั้น (ผู้ใช้เลือก 2026-12-03)
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
