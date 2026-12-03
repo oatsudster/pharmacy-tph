@@ -27,7 +27,8 @@ async function open(file, viewport = { width: 1366, height: 800 }, now) {
 }
 
 test('ทุกหน้าโหลดธีมกลางและตัวช่วยคีย์บอร์ด', () => {
-  const pages = fs.readdirSync(ROOT).filter(f => f.endsWith('.html'));
+  // staff-update.html = ฟอร์มสาธารณะส่งในกลุ่มไลน์ (ไม่ต้อง PIN) ออกแบบให้ไม่พึ่งธีม/ตัวช่วยของหน้าภายใน (7721549)
+  const pages = fs.readdirSync(ROOT).filter(f => f.endsWith('.html') && f !== 'staff-update.html');
   assert.ok(pages.length >= 15);
   for (const f of pages) {
     const s = fs.readFileSync(path.join(ROOT, f), 'utf8');

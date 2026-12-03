@@ -43,7 +43,7 @@ for (const f of PAGES) {
 
 test('clinic: ปุ่มรองรวมในเมนู "เครื่องมือเพิ่มเติม" — เปิด/Esc ปิด/กดรายการแล้วปุ่มเดิมทำงาน + เมนูปิด', async () => {
   const { ctx, page, errors } = await open('clinic.html');
-  assert.equal(await page.locator('.tph-hd-menu .tph-hd-mi').count(), 8);
+  assert.equal(await page.locator('.tph-hd-menu .tph-hd-mi').count(), 9);   // + 🔄 อัปเดต Bridge (2026-11-19)
   assert.equal(await page.isVisible('.tph-hd-menu'), false);
   await page.click('.tph-hd-morebtn');
   assert.equal(await page.isVisible('.tph-hd-menu'), true);

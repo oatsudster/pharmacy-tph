@@ -136,7 +136,7 @@ test('ยาเดิม......: แยกชื่อ/วิธีใช้ภ�
   const p = (await printed(page)).slice(0, 4).join(' | ');
   assert.match(p, /Ertapenem 1 g \+ NSS 50 ml\s*IV 1 g OD/);
   assert.match(p, /Semaglutide inj\.\/pen 1 mg\s*SC weekly/);
-  assert.match(p, /Lactulose 20g\/30ml \(100 ml\/ขวด\)\s*30 ml x 1 hs/);
+  assert.match(p, /Lactulose 20g\/30ml \(100 ml\/ขวด\)\s*30 ml po hs/);   // ยาน้ำมี po ตั้งแต่ 3172413
   assert.doesNotMatch(p, /\.\.\.\.|mg\.\s/);
   assert.deepEqual(errors, []);
   await ctx.close();

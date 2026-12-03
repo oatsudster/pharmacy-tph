@@ -1,0 +1,24 @@
+#!/bin/sh
+# ก่อน push: รันเทสต์ unit + browser ทั้งหมด — ไม่ผ่านแม้ตัวเดียว = ไม่ push (กันปัญหาที่เคยแก้แล้วกลับมา ผู้ใช้ขอ 2026-12-03)
+# ติดตั้งครั้งเดียวต่อเครื่อง:  git config core.hooksPath .githooks
+# ข้ามได้เฉพาะกรณีจำเป็นจริง (เช่น แก้เอกสาร/ข้อมูลอย่างเดียวตอนไม่มี playwright):  SKIP_TESTS=1 git push
+[ "$SKIP_TESTS" = "1" ] && { echo "pre-push: ข้ามเทสต์ (SKIP_TESTS=1)"; exit 0; }
+root=$(git rev-parse --show-toplevel)
+cd "$root/tests" || exit 1
+# push เฉพาะเอกสาร/ข้อมูล (ไม่มี .html .js .mjs .ps1 .py เปลี่ยน) = ไม่ต้องรัน
+range=$(git rev-parse --abbrev-ref --symbolic-full-name @{u} 2>/dev/null)
+if [ -n "$range" ] && ! git diff --name-only "$range"..HEAD | grep -qE '\.(html|js|mjs|ps1|py)$'; then
+  echo "pre-push: ไม่มีโค้ดเปลี่ยน — ข้ามเทสต์"; exit 0
+fi
+if [ ! -d node_modules/playwright ]; then
+  echo "pre-push: ❌ เครื่องนี้ยังไม่ได้ติดตั้งเทสต์ — รัน:  cd tests && npm ci && npx playwright install chromium"; exit 1
+fi
+echo "pre-push: รันเทสต์ unit + browser (~1 นาที) ..."
+node --test "unit/*.test.mjs" > /tmp/prepush-unit.log 2>&1; u=$?
+node --test "browser/*.test.mjs" > /tmp/prepush-browser.log 2>&1; b=$?
+if [ $u -ne 0 ] || [ $b -ne 0 ]; then
+  echo "pre-push: ❌ เทสต์ไม่ผ่าน — ไม่ push"
+  grep -hE "^✖|AssertionError|Error:" /tmp/prepush-unit.log /tmp/prepush-browser.log | sort -u | head -30
+  exit 1
+fi
+echo "pre-push: ✅ $(grep -hE '^ℹ pass' /tmp/prepush-unit.log /tmp/prepush-browser.log | awk '{s+=$3} END {print s}') เทสต์ผ่าน"
