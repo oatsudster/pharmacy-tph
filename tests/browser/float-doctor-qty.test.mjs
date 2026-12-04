@@ -61,3 +61,44 @@ test('หน้าต่างลอย จพ.: ยาที่แพทย์�
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
+
+// หน้าต่างเภสัชกรจ่ายยา: จำนวนในใบสั่งเป็นของ จพ. ที่ปรับมาแล้ว (ไม่ใช่ของแพทย์) → คำนวณ + แยก prepack ซอง/ขวด เหมือนเดิม (ผู้ใช้ขอ 2026-12-04)
+test('หน้าต่างเภสัชกร: ยาที่มีจำนวนมาแล้วยังคำนวณควรได้ + แยก prepack (Sodamint/Ferrous) เหมือนเดิม', async () => {
+  const browser = await chromium.launch();
+  try {
+    const ctx = await browser.newContext({ viewport: { width: 1366, height: 900 } });
+    await ctx.route('**/*', r => r.request().url().startsWith('file:') ? r.continue() : r.abort());
+    await ctx.addInitScript(() => localStorage.setItem('tph_auth_v1', '1'));
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    await page.goto(pathToFileURL(path.join(ROOT, 'clinic.html')).href); await page.waitForTimeout(500);
+    const r = await page.evaluate(async () => {
+      const drugs = [
+        { icode: '9000011', name: 'SODAMINT (Sodium bicarbonate)', strength: '300 mg', units: 'เม็ด', form: 'TAB', qty: 186, usage: 'รับประทานครั้งละ 2 เม็ด วันละ 3 ครั้ง หลังอาหาร เช้า กลางวัน เย็น' },
+        { icode: '9000012', name: 'FERROUS FUMARATE', strength: '200 mg', units: 'เม็ด', form: 'TAB', qty: 31, usage: 'รับประทานครั้งละ 1 เม็ด วันละ 1 ครั้ง หลังอาหารเช้า' },
+      ];
+      tphHosxp.order = async () => ({ vn: '691204999002', drugs });
+      const w = window.open('', 'fake-float-rph');
+      w.document.body.innerHTML = '<input id="fl-hn" value="9999002"><input id="fl-days" value="30"><div id="fl-sum"></div><div id="fl-result"></div>';
+      floatWin = w; floatMode = 'rph';
+      lastBridge = { hn: '9999002' };
+      dbOrderAt = 0; dbOrderHn = '';
+      await loadDbOrder('9999002', '691204999002');
+      return [...w.document.querySelectorAll('#fl-result tr[data-key]')].map(tr => ({
+        name: tr.querySelector('td.drug').childNodes[0].textContent,
+        need: tr.querySelector('td.need').textContent.trim(),
+        pd: !!tr.querySelector('.pd'),
+        tag: (tr.querySelector('.tag') || {}).textContent || '',
+      }));
+    });
+    const by = n => r.find(x => x.name.includes(n));
+    assert.equal(r.length, 2);
+    assert.equal(by('SODAMINT').pd, true);
+    assert.doesNotMatch(by('SODAMINT').tag, /แพทย์ใส่/);
+    assert.match(by('SODAMINT').need, /1 ขวด \+ 2 ซอง \+ 26 เม็ด/);   // (30+1)×6 = 186 = 100 + 2×30 + 26
+    assert.equal(by('FERROUS').pd, true);
+    assert.match(by('FERROUS').need, /1 ซอง \+ 1 เม็ด/);              // 31 = 30 + 1
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});

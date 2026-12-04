@@ -3666,7 +3666,8 @@ function renderFloatLeftover() {
     r.cname = cleanDrugName(r.name);
     r.userNoAdj = r.canToggle && isNoAdjust(r.cname, r.use && cleanDrugName(r.use.name));
     // แพทย์ใส่จำนวนมาเอง (ไม่ใช่ 0) = ให้ตามนั้น ไม่ปรับถึงนัด — เฉพาะยาที่ปกติจะถูกปรับ (ยาเม็ด/อินซูลิน)
-    r.docQty = r.canToggle && r.use && r.use.docQty > 0 ? r.use.docQty : null;
+    // เฉพาะหน้าต่าง จพ. — หน้าต่างเภสัชกรจ่ายยาเห็นใบสั่งหลัง จพ. ปรับแล้ว (จำนวนไม่ใช่ของแพทย์) ต้องคำนวณ/แยก prepack เหมือนเดิม (ผู้ใช้ขอ 2026-12-04)
+    r.docQty = floatMode === 'tech' && r.canToggle && r.use && r.use.docQty > 0 ? r.use.docQty : null;
     if (r.docQty) r.canToggle = false;
   });
 
