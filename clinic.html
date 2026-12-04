@@ -2094,6 +2094,7 @@ const FLOAT_CSS = `
   td.lo{color:#dc2626;font-weight:800;font-size:15px}
   td.need{font-size:17px;font-weight:900;color:#1A5E38}
   td.need.zero{color:#587363;font-size:13px}
+  td.need.dr{color:#3D5A47;font-size:15px}
   td.keyed{font-size:15px;font-weight:800;text-align:center;white-space:nowrap}
   td.keyed.ok{color:#1A5E38} td.keyed.bad{color:#b91c1c;background:#fee2e2} td.keyed.na{color:#587363;font-weight:400;font-size:12px}
   td.keyed .muted{font-weight:400;white-space:normal}
@@ -3197,14 +3198,38 @@ function parseOrderLines(text) {
 const DB_ORDER_REFRESH_MS = 10000;
 let dbOrderAt = 0, dbOrderHn = '', dbOrderBusy = false, dbOrderSig = '';
 function hasDbOrder(hn) { return !!(floatOrder && floatOrder.src === 'db' && floatOrder.hn === hn && floatOrder.rows.length); }
-function dbOrderRows(drugs) {
+// ── ยาที่แพทย์ใส่จำนวนมาเอง = ไม่ต้องปรับถึงนัด (ผู้ใช้ขอ 2026-12-04) ──
+// แพทย์ key จำนวน 0 = ให้ห้องยาปรับถึงนัด · key จำนวนมาเอง (เช่น cetirizine/omeprazole 10–30 เม็ด) = ตั้งใจให้เท่านั้น
+// HOSxP ไม่เก็บจำนวนเดิมของแพทย์ (opitemrece_log หยุดตั้งแต่ 2024, จพ. กดบันทึกแล้ว qty/staff ถูกทับ)
+// → จำจำนวนที่ "เห็นครั้งแรก" ของแต่ละรายการ (vn|icode) ไว้ในเครื่อง ครั้งต่อไปใช้ค่านั้น ไม่ใช่จำนวนที่ จพ. เพิ่งบันทึก
+// ข้อจำกัด: ถ้าหน้าต่างลอยเห็นใบสั่งครั้งแรกหลัง จพ. บันทึกจำนวนไปแล้ว จะนึกว่าแพทย์ใส่มาเอง
+const DR_QTY_KEY = 'fc_drqty';
+function drQtyFirst(vn, icode, qty) {
+  vn = String(vn == null ? '' : vn); icode = String(icode == null ? '' : icode);
+  if (!vn || !icode) return null;
+  let m = {};
+  try { m = JSON.parse(localStorage.getItem(DR_QTY_KEY) || '{}') || {}; } catch (e) { m = {}; }
+  const k = vn + '|' + icode;
+  if (!(k in m)) {
+    if (qty == null || isNaN(qty)) return null;
+    m[k] = { q: +qty, t: Date.now() };
+    const old = Date.now() - 3 * 864e5;   // เก็บแค่ 3 วัน (เวรดึก/คนไข้เมื่อวานยังใช้ได้)
+    Object.keys(m).forEach(x => { if (!m[x] || m[x].t < old) delete m[x]; });
+    try { localStorage.setItem(DR_QTY_KEY, JSON.stringify(m)); } catch (e) {}
+  }
+  return m[k].q;
+}
+function dbOrderRows(drugs, vn) {
   return drugs.map(d => {
     const name = [d.name, d.strength].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
     const usage = String(d.usage || '').replace(/\s+/g, ' ').trim();
     const u = parseUsage(usage);
     if (!u.unit && /^(tab|cap)/i.test(d.form || '')) u.unit = d.units || 'เม็ด';
     // qty = จำนวนที่คีย์ไว้ใน HOSxP ตอนนี้ (จพ. ปรับแล้วกดบันทึก) — หน้าต่างเภสัชกรใช้เทียบกับจำนวนที่ควรได้
-    return { name, ...u, insulinPerDay: isInsulin(name) ? parseInsulinPerDay(usage) : null, qty: d.qty != null && d.qty !== '' ? +d.qty : null, qtyUnit: d.units || '' };
+    const qty = d.qty != null && d.qty !== '' ? +d.qty : null;
+    const first = drQtyFirst(vn, d.icode, qty);
+    return { name, ...u, insulinPerDay: isInsulin(name) ? parseInsulinPerDay(usage) : null, qty, qtyUnit: d.units || '',
+      docQty: first > 0 ? first : null };
   });
 }
 // vn = visit ของแท็บคนไข้ที่เปิดใน HOSxP (bridge ส่งมาตั้งแต่ HOSxP 4.69.11.18) — คนไข้เมื่อวาน/เวรดึกได้ใบสั่งยาจริง ไม่ตกไปใช้ OCR
@@ -3216,7 +3241,9 @@ async function loadDbOrder(hn, vn) {
     const o = await tphHosxp.order(hn, vn);
     dbOrderHn = k; dbOrderAt = Date.now();
     if (!o || !lastBridge || lastBridge.hn !== hn) return;
-    const rows = dbOrderRows(o.drugs || []);
+    // bridge (PowerShell ConvertTo-Json): ยา 1 ตัวมาเป็น object เดี่ยว / ไม่มียามาเป็น "" — รับได้ทั้งสองแบบ
+    const drugs = Array.isArray(o.drugs) ? o.drugs : o.drugs && typeof o.drugs === 'object' ? [o.drugs] : [];
+    const rows = dbOrderRows(drugs, o.vn || vn);
     if (!rows.length) {
       // visit วันนี้ยังไม่มียาในฐานข้อมูล — ทิ้งผลเก่าจาก DB ให้ OCR ทำงานแทน
       if (hasDbOrder(hn)) { floatOrder = null; ocrDoneVer = null; dbOrderSig = ''; renderFloatLeftover(); }
@@ -3638,6 +3665,9 @@ function renderFloatLeftover() {
     r.canToggle = r.kind === 'tablet' || r.kind === 'insulin';
     r.cname = cleanDrugName(r.name);
     r.userNoAdj = r.canToggle && isNoAdjust(r.cname, r.use && cleanDrugName(r.use.name));
+    // แพทย์ใส่จำนวนมาเอง (ไม่ใช่ 0) = ให้ตามนั้น ไม่ปรับถึงนัด — เฉพาะยาที่ปกติจะถูกปรับ (ยาเม็ด/อินซูลิน)
+    r.docQty = r.canToggle && r.use && r.use.docQty > 0 ? r.use.docQty : null;
+    if (r.docQty) r.canToggle = false;
   });
 
   const head = `<div class="pt"><b>${escHtml(hn)}</b> ${escHtml(name)}
@@ -3664,14 +3694,15 @@ function renderFloatLeftover() {
       <thead><tr><th>ยา / วิธีใช้</th><th>เหลือ</th><th>ใช้/วัน</th><th>${floatMode === 'rph' ? 'ควรได้' : 'ต้องจ่าย'}</th>${SHOW_KEYED && floatMode === 'rph' ? '<th title="จำนวนที่บันทึกไว้ใน HOSxP ตอนนี้ (จากฐานข้อมูล อ่านใหม่ทุก 10 วินาที)">คีย์ใน HOSxP</th>' : ''}</tr></thead>
       <tbody>${rows.map(r => {
         const insulin = r.kind === 'insulin';
-        const adjust = (r.kind === 'tablet' || insulin) && !r.userNoAdj;
+        const adjust = (r.kind === 'tablet' || insulin) && !r.userNoAdj && !r.docQty;
         const pk = floatMode === 'rph' && r.kind === 'tablet' ? prepackOf(r.name, r.use && r.use.name) : null;
         // ยาเหลือที่บันทึกเป็นขวด/ซอง/แผง → เม็ด (หน้าต่าง จพ. ก็แปลง เพื่อให้จำนวนเม็ดที่ต้องจ่ายถูก)
         const pkLo = r.kind === 'tablet' && /ซอง|แผง|ขวด/.test(r.loUnit || '') ? prepackOf(r.name, r.use && r.use.name) : null;
         const loPack = pkLo && (pkLo.packs.find(([, u]) => (r.loUnit || '').includes(u)) || pkLo.packs[pkLo.packs.length - 1]);
         const loTabs = loPack ? r.lo * loPack[0] : r.lo;
         const pendingMark = r.userNoAdj && Object.keys(noAdjPending).some(k => noAdjPending[k] && drugMatches(k, r.cname)) ? ' — ยังไม่บันทึก' : '';
-        const tag = r.userNoAdj ? `<span class="tag info">🚫 ไม่ต้องปรับตามนัด${pendingMark}</span>`
+        const tag = r.docQty ? '<span class="tag info">👨‍⚕️ แพทย์ใส่จำนวนมาเอง — ไม่ปรับถึงนัด</span>'
+          : r.userNoAdj ? `<span class="tag info">🚫 ไม่ต้องปรับตามนัด${pendingMark}</span>`
           : insulin ? `<span class="tag info">💉 อินซูลิน — คิดเป็น vial (1 vial = ${INSULIN_VIAL_UNITS.toLocaleString()} ยูนิต) · ใช้ = ยูนิต/วัน${r.use && r.use.insulinPerDay == null ? ' · อ่านวิธีใช้ไม่ครบ — กรอกเอง' : ''}</span>`
           : r.kind === 'inhaler' ? '<span class="tag info">💨 ยาพ่น — ไม่ปรับจำนวน</span>'
           : r.kind === 'symptom' ? '<span class="tag info">💊 ยาบรรเทาอาการ — ไม่ปรับจำนวน</span>'
@@ -3686,14 +3717,14 @@ function renderFloatLeftover() {
           <td class="drug">${escHtml(r.name)}${r.use ? `<div class="use">${escHtml(r.use.text)}</div>` : ''}${tag}${r.canToggle ? `<div><button type="button" class="na" data-na="${escHtml(r.cname)}">${r.userNoAdj ? '↩ ให้ปรับตามนัด' : '🚫 ไม่ต้องปรับ'}</button></div>` : ''}</td>
           <td class="lo">${r.hasLo ? escHtml(r.lo) : '<span class="muted">0</span>'}<div class="muted">${escHtml(r.loUnit)}</div></td>
           <td>${adjust ? `<input class="pd${auto ? ' auto' : ''}" type="number" min="0" step="0.5" inputmode="decimal" placeholder="0" value="${auto}">` : ''}</td>
-          <td class="need zero">—</td>
+          <td class="need${r.docQty ? ' dr' : ' zero'}">${r.docQty ? `${escHtml(fmtNum(r.docQty))}<div class="muted">${escHtml(r.use.qtyUnit || r.unit)} · ตามแพทย์</div>` : '—'}</td>
           ${SHOW_KEYED && floatMode === 'rph' ? `<td class="keyed na">${r.use && r.use.qty != null ? `${escHtml(fmtNum(r.use.qty))}<div class="muted">${escHtml(r.use.qtyUnit || '')}</div>` : '—'}</td>` : ''}
         </tr>`; }).join('')}</tbody>
     </table>
     ${loOnlyNote}
     ${Object.keys(noAdjPending).length ? `<div class="savebar">มีการเปลี่ยนแปลงที่ยังไม่บันทึก ${Object.keys(noAdjPending).length} รายการ
       <button type="button" class="save" data-na-save="1">💾 บันทึก</button><button type="button" data-na-cancel="1">ยกเลิก</button></div>` : ''}
-    <div class="muted calc-note" style="margin-top:6px">ต้องจ่าย = ((${days} + ${FLOAT_EXTRA_DAYS}) วัน × ใช้/วัน) − ยาเหลือ แล้วปัดขึ้น (เผื่อเพิ่ม ${FLOAT_EXTRA_DAYS} วัน) · ปรับเฉพาะยาเม็ด/แคปซูล (ไม่รวมยาบรรเทาอาการ/ยาฆ่าเชื้อ) · อินซูลิน: ใช้ = ยูนิต/วัน คิดเป็น vial (1 vial = ${INSULIN_VIAL_UNITS.toLocaleString()} ยูนิต)</div>`;
+    <div class="muted calc-note" style="margin-top:6px">ต้องจ่าย = ((${days} + ${FLOAT_EXTRA_DAYS}) วัน × ใช้/วัน) − ยาเหลือ แล้วปัดขึ้น (เผื่อเพิ่ม ${FLOAT_EXTRA_DAYS} วัน) · ปรับเฉพาะยาเม็ด/แคปซูล (ไม่รวมยาบรรเทาอาการ/ยาฆ่าเชื้อ) · ยาที่แพทย์ใส่จำนวนมาเอง (ไม่ใช่ 0) ให้ตามแพทย์ · อินซูลิน: ใช้ = ยูนิต/วัน คิดเป็น vial (1 vial = ${INSULIN_VIAL_UNITS.toLocaleString()} ยูนิต)</div>`;
   out.querySelectorAll('tr[data-key]').forEach(tr => {
     const inp = tr.querySelector('.pd');
     if (inp && tr.dataset.key in userPd) { inp.value = userPd[tr.dataset.key]; inp.dataset.user = '1'; inp.classList.remove('auto'); }
