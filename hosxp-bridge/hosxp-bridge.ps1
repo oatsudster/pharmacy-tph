@@ -191,14 +191,21 @@ function DbAppts($hn) {
 }
 
 function DrugRow($r) {
-  [ordered]@{ icode = $r['icode']; name = $r['name']; strength = $r['strength']; units = $r['units']; form = $r['dosageform']; qty = $r['qty']; usage = $r['usage_text'] }
+  $o = [ordered]@{ icode = $r['icode']; name = $r['name']; strength = $r['strength']; units = $r['units']; form = $r['dosageform']; qty = $r['qty']; usage = $r['usage_text'] }
+  # by_pharm (เฉพาะ /db/order): 1 = รายการนี้บันทึกล่าสุดโดยเภสัชกร/จพ. (จพ. ปรับจำนวนแล้ว) · 0 = ยังเป็นของผู้สั่ง (แพทย์/พยาบาล)
+  if ($r.ContainsKey('by_pharm')) { $o.byPharm = [int]$r['by_pharm'] }
+  $o
 }
 
 function DbOrder($hn, $vn) {
   # vn = visit ของแท็บคนไข้ที่เปิดใน HOSxP (จาก /current) — คนไข้เมื่อวาน/เวรดึกก็ได้ใบสั่งที่ถูก visit ไม่ใช่แค่ของวันนี้ (2026-11-20)
   $vn = [HxDb]::Digits("$vn")
   $where = if ($vn) { "r.hn='$hn' AND r.vn='$vn'" } else { "r.hn='$hn' AND r.vstdate=CURDATE()" }
-  $rows = DbQuery ("SELECT r.vn, o.vsttime, $DRUG_COLS $DRUG_JOIN JOIN ovst o ON o.vn=r.vn " +
+  # opitemrece.staff = คนบันทึกรายการนั้นล่าสุด — จพ. กดบันทึกหลังปรับ เฉพาะแถวที่แก้จะเปลี่ยนเป็น login ห้องยา
+  # ตำแหน่งใน doctor.position_id: 3 = เภสัชกร, 22 = เจ้าพนักงานเภสัชกรรม (ตรวจกับ HN จริง 2026-12-04)
+  # → หน้าต่างเภสัชกรแยกได้ว่ายาตัวไหนแพทย์ใส่จำนวนมาเอง (ไม่ต้องปรับถึงนัด) ตัวไหน จพ. ปรับ
+  $rows = DbQuery ("SELECT r.vn, o.vsttime, $DRUG_COLS, IF(sd.position_id IN (3,22),1,0) AS by_pharm $DRUG_JOIN JOIN ovst o ON o.vn=r.vn " +
+    "LEFT JOIN opduser su ON su.loginname=r.staff LEFT JOIN doctor sd ON sd.code=su.doctorcode " +
     "WHERE $where AND (r.an IS NULL OR r.an='') ORDER BY r.vn DESC, r.item_no")
   $vn = if ($rows.Count) { $rows[0]['vn'] } else { '' }
   $appts = DbAppts $hn

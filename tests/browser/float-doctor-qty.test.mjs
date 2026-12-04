@@ -102,3 +102,51 @@ test('หน้าต่างเภสัชกร: ยาที่มีจำ
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
+
+// เคสจริง 2026-12-04 (ข้อมูลสมมติแทน): แพทย์สั่ง cetirizine 10 เม็ด แต่หน้าต่างเภสัชกรขึ้นควรได้ 113 ตามนัด
+// จพ. ปรับแค่ simvastatin/amlodipine — bridge ส่ง byPharm (staff ของแถวเป็นเภสัชกร/จพ.) มาแยกให้
+test('หน้าต่างเภสัชกร: byPharm=0 (แพทย์ใส่จำนวนเอง) ไม่ปรับถึงนัด · byPharm=1 (จพ. ปรับ) คำนวณ · prepack ของแพทย์ยังแยกซอง', async () => {
+  const browser = await chromium.launch();
+  try {
+    const ctx = await browser.newContext({ viewport: { width: 1366, height: 900 } });
+    await ctx.route('**/*', r => r.request().url().startsWith('file:') ? r.continue() : r.abort());
+    await ctx.addInitScript(() => localStorage.setItem('tph_auth_v1', '1'));
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    await page.goto(pathToFileURL(path.join(ROOT, 'clinic.html')).href); await page.waitForTimeout(500);
+    const r = await page.evaluate(async () => {
+      const once = 'รับประทานครั้งละ 1 เม็ด วันละ 1 ครั้ง หลังอาหารเช้า';
+      const drugs = [
+        { icode: '9000021', name: 'SIMVASTATIN', strength: '20 mg', units: 'เม็ด', form: 'TAB', qty: 57, byPharm: 1, usage: 'รับประทานครั้งละ 1 เม็ด วันละ 1 ครั้ง ก่อนนอน' },
+        { icode: '9000022', name: 'AMLODIPINE', strength: '5 mg', units: 'เม็ด', form: 'TAB', qty: 57, byPharm: 1, usage: once },
+        { icode: '9000023', name: 'CETIRIZINE', strength: '10 mg', units: 'เม็ด', form: 'TAB', qty: 10, byPharm: 0, usage: 'รับประทานครั้งละ 2 เม็ด วันละ 1 ครั้ง ก่อนนอน' },
+        { icode: '9000024', name: 'SODAMINT (Sodium bicarbonate)', strength: '300 mg', units: 'เม็ด', form: 'TAB', qty: 60, byPharm: 0, usage: 'รับประทานครั้งละ 1 เม็ด วันละ 3 ครั้ง หลังอาหาร เช้า กลางวัน เย็น' },
+      ];
+      tphHosxp.order = async () => ({ vn: '691204999003', drugs });
+      const w = window.open('', 'fake-float-rph2');
+      w.document.body.innerHTML = '<input id="fl-hn" value="9999003"><input id="fl-days" value="56"><div id="fl-sum"></div><div id="fl-result"></div>';
+      floatWin = w; floatMode = 'rph';
+      lastBridge = { hn: '9999003' };
+      dbOrderAt = 0; dbOrderHn = '';
+      await loadDbOrder('9999003', '691204999003');
+      return [...w.document.querySelectorAll('#fl-result tr[data-key]')].map(tr => ({
+        name: tr.querySelector('td.drug').childNodes[0].textContent,
+        need: tr.querySelector('td.need').textContent.trim(),
+        pd: !!tr.querySelector('.pd'),
+        tag: (tr.querySelector('.tag') || {}).textContent || '',
+      }));
+    });
+    const by = n => r.find(x => x.name.includes(n));
+    assert.equal(r.length, 4);
+    assert.equal(by('CETIRIZINE').pd, false);
+    assert.match(by('CETIRIZINE').tag, /แพทย์ใส่จำนวนมาเอง/);
+    assert.match(by('CETIRIZINE').need, /^10.*ตามแพทย์/);              // ไม่ใช่ (56+1)×2 = 114
+    assert.equal(by('SIMVASTATIN').pd, true);
+    assert.match(by('SIMVASTATIN').need, /^57/);                        // (56+1)×1
+    assert.equal(by('AMLODIPINE').pd, true);
+    assert.equal(by('SODAMINT').pd, false);
+    assert.match(by('SODAMINT').need, /^2 ซอง.*รวม 60/);                // ตามแพทย์ แต่ยังแยกซองให้นับ
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});

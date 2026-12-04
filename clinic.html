@@ -3228,8 +3228,10 @@ function dbOrderRows(drugs, vn) {
     // qty = จำนวนที่คีย์ไว้ใน HOSxP ตอนนี้ (จพ. ปรับแล้วกดบันทึก) — หน้าต่างเภสัชกรใช้เทียบกับจำนวนที่ควรได้
     const qty = d.qty != null && d.qty !== '' ? +d.qty : null;
     const first = drQtyFirst(vn, d.icode, qty);
+    // byPharm (bridge ใหม่): 1 = แถวนี้ห้องยาบันทึกล่าสุด (จพ. ปรับแล้ว) · 0 = ยังเป็นของผู้สั่ง · ไม่มี = bridge เก่า
+    const bp = d.byPharm == null || d.byPharm === '' ? null : +d.byPharm;
     return { name, ...u, insulinPerDay: isInsulin(name) ? parseInsulinPerDay(usage) : null, qty, qtyUnit: d.units || '',
-      docQty: first > 0 ? first : null };
+      firstQty: first > 0 ? first : null, byPharm: bp };
   });
 }
 // vn = visit ของแท็บคนไข้ที่เปิดใน HOSxP (bridge ส่งมาตั้งแต่ HOSxP 4.69.11.18) — คนไข้เมื่อวาน/เวรดึกได้ใบสั่งยาจริง ไม่ตกไปใช้ OCR
@@ -3516,6 +3518,27 @@ function updateFloatNeed(tr) {
   cell.className = 'need' + (need > 0 ? '' : ' zero');
 }
 
+// จำนวนที่แพทย์ใส่มาเอง (ไม่ต้องปรับถึงนัด) หรือ null = ให้คำนวณตามนัด
+//   bridge ส่ง byPharm: 0 + จำนวน > 0 = ของแพทย์ ใช้ได้ทั้งสองหน้าต่าง · 1 = จพ. ปรับแล้ว → คำนวณ/แยก prepack เหมือนเดิม
+//   (HN จริง 2026-12-04: cetirizine แพทย์สั่ง 10 แต่หน้าต่างเภสัชกรขึ้นควรได้ 113 — จพ. ปรับแค่ simvastatin/amlodipine)
+//   bridge เก่า (ไม่มี byPharm): เฉพาะหน้าต่าง จพ. ใช้จำนวนที่เห็นครั้งแรก · หน้าต่างเภสัชกรเห็นใบสั่งหลัง จพ. ปรับแล้ว แยกไม่ได้ → คำนวณ
+// ช่อง "ต้องจ่าย/ควรได้" ของยาที่แพทย์ใส่จำนวนมาเอง — หน้าต่างเภสัชกรแยกขวด/ซอง/แผงของยา prepack ให้นับง่ายเหมือนเดิม
+function docQtyHtml(q, unit, pk) {
+  const u = escHtml(unit || 'เม็ด');
+  if (pk && Number.isInteger(+q)) {
+    const { parts, rem } = prepackSplit(+q, pk.packs);
+    if (parts.length) return [...parts.map(([n, pu]) => `${n} ${escHtml(pu)}`), ...(rem ? [`${rem} ${u}`] : [])].join(' + ')
+      + `<div class="muted">รวม ${escHtml(fmtNum(q))} ${u} · ตามแพทย์</div>`;
+  }
+  return `${escHtml(fmtNum(q))}<div class="muted">${u} · ตามแพทย์</div>`;
+}
+function doctorQty(u) {
+  if (!u) return null;
+  if (u.byPharm === 0) return u.qty > 0 ? u.qty : null;
+  if (u.byPharm === 1) return null;
+  return floatMode === 'tech' && u.firstQty > 0 ? u.firstQty : null;
+}
+
 // ── ยาที่ตั้งว่า "ไม่ต้องปรับตามวันนัด" ────────────────────────
 // ใช้การเทียบชื่อแบบเดียวกับยาเหลือ (drugMatches ยอม OCR ผิดเล็กน้อย) — ตั้งระดับชื่อยา ใช้กับทุกคนไข้
 function noAdjEntryFor(name) { return noAdjustDrugs.find(n => drugMatches(n, name)); }
@@ -3666,8 +3689,7 @@ function renderFloatLeftover() {
     r.cname = cleanDrugName(r.name);
     r.userNoAdj = r.canToggle && isNoAdjust(r.cname, r.use && cleanDrugName(r.use.name));
     // แพทย์ใส่จำนวนมาเอง (ไม่ใช่ 0) = ให้ตามนั้น ไม่ปรับถึงนัด — เฉพาะยาที่ปกติจะถูกปรับ (ยาเม็ด/อินซูลิน)
-    // เฉพาะหน้าต่าง จพ. — หน้าต่างเภสัชกรจ่ายยาเห็นใบสั่งหลัง จพ. ปรับแล้ว (จำนวนไม่ใช่ของแพทย์) ต้องคำนวณ/แยก prepack เหมือนเดิม (ผู้ใช้ขอ 2026-12-04)
-    r.docQty = floatMode === 'tech' && r.canToggle && r.use && r.use.docQty > 0 ? r.use.docQty : null;
+    r.docQty = r.canToggle ? doctorQty(r.use) : null;
     if (r.docQty) r.canToggle = false;
   });
 
@@ -3718,7 +3740,7 @@ function renderFloatLeftover() {
           <td class="drug">${escHtml(r.name)}${r.use ? `<div class="use">${escHtml(r.use.text)}</div>` : ''}${tag}${r.canToggle ? `<div><button type="button" class="na" data-na="${escHtml(r.cname)}">${r.userNoAdj ? '↩ ให้ปรับตามนัด' : '🚫 ไม่ต้องปรับ'}</button></div>` : ''}</td>
           <td class="lo">${r.hasLo ? escHtml(r.lo) : '<span class="muted">0</span>'}<div class="muted">${escHtml(r.loUnit)}</div></td>
           <td>${adjust ? `<input class="pd${auto ? ' auto' : ''}" type="number" min="0" step="0.5" inputmode="decimal" placeholder="0" value="${auto}">` : ''}</td>
-          <td class="need${r.docQty ? ' dr' : ' zero'}">${r.docQty ? `${escHtml(fmtNum(r.docQty))}<div class="muted">${escHtml(r.use.qtyUnit || r.unit)} · ตามแพทย์</div>` : '—'}</td>
+          <td class="need${r.docQty ? ' dr' : ' zero'}">${r.docQty ? docQtyHtml(r.docQty, r.use.qtyUnit || r.unit, pk) : '—'}</td>
           ${SHOW_KEYED && floatMode === 'rph' ? `<td class="keyed na">${r.use && r.use.qty != null ? `${escHtml(fmtNum(r.use.qty))}<div class="muted">${escHtml(r.use.qtyUnit || '')}</div>` : '—'}</td>` : ''}
         </tr>`; }).join('')}</tbody>
     </table>
