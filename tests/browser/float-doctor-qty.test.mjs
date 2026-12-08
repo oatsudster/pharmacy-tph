@@ -50,7 +50,7 @@ test('หน้าต่างลอย จพ.: ยาที่แพทย์�
     const by = (rows, n) => rows.find(x => x.name.includes(n));
     assert.equal(r.first.length, 2);
     assert.equal(by(r.first, 'AMLODIPINE').pd, true);
-    assert.match(by(r.first, 'AMLODIPINE').need, /^31/);            // (30+1) วัน × 1
+    assert.match(by(r.first, 'AMLODIPINE').need, /^30/);            // นัด 30 วัน ลงท้าย 0 = ใช้ 30 วันพอดี ไม่ +1 (ผู้ใช้ขอ 2026-12-08 เดิม 31)
     assert.equal(by(r.first, 'CETIRIZINE').pd, false);
     assert.match(by(r.first, 'CETIRIZINE').tag, /แพทย์ใส่จำนวนมาเอง/);
     assert.match(by(r.first, 'CETIRIZINE').need, /^10.*ตามแพทย์/);
@@ -96,9 +96,9 @@ test('หน้าต่างเภสัชกร: ยาที่มีจำ
     assert.equal(r.length, 2);
     assert.equal(by('SODAMINT').pd, true);
     assert.doesNotMatch(by('SODAMINT').tag, /แพทย์ใส่/);
-    assert.match(by('SODAMINT').need, /1 ขวด \+ 2 ซอง \+ 26 เม็ด/);   // (30+1)×6 = 186 = 100 + 2×30 + 26
+    assert.match(by('SODAMINT').need, /1 ขวด \+ 2 ซอง \+ 20 เม็ด/);   // 30×6 = 180 = 100 + 2×30 + 20 (นัดลงท้าย 0 ไม่ +1 ผู้ใช้ขอ 2026-12-08 เดิม 186)
     assert.equal(by('FERROUS').pd, true);
-    assert.match(by('FERROUS').need, /1 ซอง \+ 1 เม็ด/);              // 31 = 30 + 1
+    assert.match(by('FERROUS').need, /^1 ซอง(?! \+)/);               // 30 = 1 ซอง (นัดลงท้าย 0 ไม่ +1 ผู้ใช้ขอ 2026-12-08 เดิม 31)
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
