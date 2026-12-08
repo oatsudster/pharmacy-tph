@@ -2999,9 +2999,15 @@ function floatDaysToAppt() {
 }
 // จพ. จ่ายยาเผื่ออีก 1 วันเสมอ (ไม่จ่ายพอดีวันนัด) จำนวนวันที่ใช้คำนวณ = วันถึงนัด + 1 (ถ้ายังไม่ได้ใส่วันนัด = 0 ไม่คำนวณ)
 const FLOAT_EXTRA_DAYS = 1;
+// แล้วปัดขึ้นให้เต็มเลข 5 ถ้าห่างไม่เกิน 2 วันจากวันถึงนัด (ผู้ใช้ขอ 2026-12-08):
+// 113→115 · 114→115 · 118→120 · 168→170 · แต่ 112→113 (ห่าง 3) · 115→116 (ลงตัว 5 อยู่แล้ว = +1 ตามเดิม)
+function floatRoundDays(d) {
+  if (!(d > 0)) return 0;
+  const up5 = Math.ceil(d / 5) * 5;
+  return up5 - d >= 1 && up5 - d <= 2 ? up5 : d + FLOAT_EXTRA_DAYS;
+}
 function floatCalcDays() {
-  const d = floatDaysToAppt();
-  return d > 0 ? d + FLOAT_EXTRA_DAYS : 0;
+  return floatRoundDays(floatDaysToAppt());
 }
 
 function floatDateAfter(n) {
@@ -3641,7 +3647,7 @@ function renderFloatLeftover() {
   const out = d.getElementById('fl-result');
   if (!out) return;
   renderFloatSum();
-  const days = floatDaysToAppt();   // วันถึงนัดตามที่กรอก (ตัวคำนวณจริงใช้ floatCalcDays = +1 วัน)
+  const days = floatDaysToAppt();   // วันถึงนัดตามที่กรอก (ตัวคำนวณจริงใช้ floatCalcDays = +1 วัน หรือปัดเต็มเลข 5)
   const hn = d.getElementById('fl-hn').value.trim();
   if (hn.length < 3) { out.innerHTML = '<div class="empty">พิมพ์หรือวาง HN เพื่อดูยาคงเหลือ</div>'; return; }
 
@@ -3747,7 +3753,7 @@ function renderFloatLeftover() {
     ${loOnlyNote}
     ${Object.keys(noAdjPending).length ? `<div class="savebar">มีการเปลี่ยนแปลงที่ยังไม่บันทึก ${Object.keys(noAdjPending).length} รายการ
       <button type="button" class="save" data-na-save="1">💾 บันทึก</button><button type="button" data-na-cancel="1">ยกเลิก</button></div>` : ''}
-    <div class="muted calc-note" style="margin-top:6px">ต้องจ่าย = ((${days} + ${FLOAT_EXTRA_DAYS}) วัน × ใช้/วัน) − ยาเหลือ แล้วปัดขึ้น (เผื่อเพิ่ม ${FLOAT_EXTRA_DAYS} วัน) · ปรับเฉพาะยาเม็ด/แคปซูล (ไม่รวมยาบรรเทาอาการ/ยาฆ่าเชื้อ) · ยาที่แพทย์ใส่จำนวนมาเอง (ไม่ใช่ 0) ให้ตามแพทย์ · อินซูลิน: ใช้ = ยูนิต/วัน คิดเป็น vial (1 vial = ${INSULIN_VIAL_UNITS.toLocaleString()} ยูนิต)</div>`;
+    <div class="muted calc-note" style="margin-top:6px">ต้องจ่าย = (${floatRoundDays(days)} วัน × ใช้/วัน) − ยาเหลือ แล้วปัดขึ้น (นัด ${days} วัน เผื่อ ${FLOAT_EXTRA_DAYS} วัน หรือปัดเต็มเลข 5 ถ้าห่างไม่เกิน 2 วัน) · ปรับเฉพาะยาเม็ด/แคปซูล (ไม่รวมยาบรรเทาอาการ/ยาฆ่าเชื้อ) · ยาที่แพทย์ใส่จำนวนมาเอง (ไม่ใช่ 0) ให้ตามแพทย์ · อินซูลิน: ใช้ = ยูนิต/วัน คิดเป็น vial (1 vial = ${INSULIN_VIAL_UNITS.toLocaleString()} ยูนิต)</div>`;
   out.querySelectorAll('tr[data-key]').forEach(tr => {
     const inp = tr.querySelector('.pd');
     if (inp && tr.dataset.key in userPd) { inp.value = userPd[tr.dataset.key]; inp.dataset.user = '1'; inp.classList.remove('auto'); }
