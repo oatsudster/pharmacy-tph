@@ -1997,6 +1997,7 @@ function opdSumHtml(v, rows, pi, pn, fs, refer) {
 //   ยาเรื้อรังตามเกณฑ์ Smart Pharmacy (ไม่ใช่ prn/ยาตามอาการ/ยาทา/ยาฉีดครั้งเดียว) = พิมพ์ · ยาอื่นพิมพ์เมื่อยาพอ ≥ 80% ของวันถึงนัด
 // ยาพ่น + ยาฆ่าเชื้อ (กิน/หยอด) พิมพ์เสมอแม้เป็น prn/คอร์สสั้น (ผู้ใช้ขอ 2026-12-02) — ยาพ่นแบบ NB/respule ใช้ใน รพ. ไม่นับ · ยาฉีด/ครีมไม่นับ
 const OPDSUM_INHALER = /\bMDI\b|inhal|evohaler|accuhaler|turbuhaler|easyhaler|respimat|handihaler|berodual|ventolin|seroflo|seretide|symbicort|budesonide|beclomet|fluticas|spiriva|tiotrop|พ่น|สูด/i;
+const OPDSUM_MDI = /\bMDI\b|evohaler|accuhaler|turbuhaler|easyhaler|respimat|handihaler/i;
 const OPDSUM_NEB = /\bneb|nebul|respule|solution|\bNB\b|20 ml/i;
 const OPDSUM_ANTIINF = /amoxi|augmentin|amox.*clav|dicloxa|cloxa|cephalex|cefaz|cefdin|cefix|cefur|cefpodox|cipro|norflox|oflox|levoflox|roxithro|azithro|clarithro|erythromy|doxycyc|tetracyc|metronid|cotrimox|co-trimox|bactrim|sulfameth|clindam|penicillin|fosfomy|nitrofur|chloramphen|tobramy|acyclo|aciclo|valacic|oseltam|tamiflu|fluconaz|itraconaz|griseof/i;
 // ยาสมุนไพรไม่ใส่ในใบสรุป (ผู้ใช้ขอ 2026-12-02): ชื่อใน HOSxP ขึ้นต้นด้วยภาษาไทย = ยาสมุนไพร/แผนไทย (ขมิ้นชัน KMC, สหัสธารา SHTR,
@@ -2009,6 +2010,9 @@ function opdSumToAppt(v, it) {
   if (String(it.icode) === '1650224') return true;
   if (isInsulin(it)) return true;
   const nm = [it.name, it.namePrint, it.strength, it.form].join(' ');
+  // ชื่อ/หน่วยบอกชัดว่าเป็น MDI = ยาพ่นแบบหลอด พิมพ์เสมอ — HOSxP ตั้ง form ของ Salbutamol MDI เป็น "Solution"
+  //   ทำให้ติดกฎตัด NB ไปด้วย (HN จริง 2026-12-09 ไม่ขึ้นในใบสรุป)
+  if (OPDSUM_MDI.test([it.name, it.namePrint, it.units].join(' '))) return true;
   if (OPDSUM_INHALER.test(nm)) return !OPDSUM_NEB.test(nm + ' ' + usageLines(it).join(' '));
   if (OPDSUM_ANTIINF.test(nm) && !/\binj|ฉีด|\bIV\b|\bIM\b|cream|ครีม|oint|ขี้ผึ้ง|\bgel\b/i.test(nm + ' ' + usageLines(it).join(' '))) return true;
   const SR = window.tphSmartRx;

@@ -99,6 +99,8 @@ test('ใบสรุปยา OPD: ยาไหนพิมพ์ ยาไห�
       chronicShort: on(T.it('Amlodipine 5 mg', 'รับประทานครั้งละ 1 เม็ด', 'วันละ 1 ครั้ง หลังอาหาร เช้า', { qty: 60 })),   // หักยาเหลือแล้ว ยังพิมพ์
       prn: on(T.it('Paracetamol 500 mg', 'รับประทานครั้งละ 1 เม็ด', 'เวลาปวดหรือมีไข้ ทุก 4-6 ชั่วโมง', { qty: 20 })),
       inhaler: on(T.it('Salbutamol MDI', 'กดพ่นยาทางปาก 2 ที', 'เวลามีอาการหอบ', { qty: 1, units: 'ขวด' })),
+      // HN จริง 2026-12-09 (ข้อมูลสมมติแทน): HOSxP ตั้ง form ของ Salbutamol MDI เป็น Solution → เคยถูกตัดเหมือน NB
+      mdiSolution: on(T.it('SALBUTAMOL(ventolin) MDI', 'กดพ่นยาทางปาก 2 ที', 'แต่ละครั้งเว้นช่วงห่าง 3 นาที', { strength: '100 mcg.', form: 'Solution', qty: 3, units: 'ขวด MDI (200 dose)', line3: 'เวลามีอาการหอบ ซ้ำได้ทุก 4 ชั่วโมง' })),
       neb: on(T.it('BERODUAL 20 ml solution', 'พ่นฝอยละออง 1 cc + NSS 3 cc', '', { qty: 1 })),
       amoxi: on(T.it('Amoxicillin 500 mg', 'รับประทานครั้งละ 1 แคปซูล', 'วันละ 3 ครั้ง หลังอาหาร', { qty: 21 })),
       herb: on(T.it('ขมิ้นชัน 500 mg', 'รับประทานครั้งละ 2 แคปซูล', 'วันละ 3 ครั้ง หลังอาหาร', { qty: 720 })),
@@ -108,7 +110,7 @@ test('ใบสรุปยา OPD: ยาไหนพิมพ์ ยาไห�
       insulin: on(T.it('Mixtard Insulin 70/30', 'ฉีดเข้าใต้ผิวหนัง 10 ยูนิต ก่อนอาหารเช้า', '', { qty: 2 })),
     };
   });
-  assert.deepEqual(r, { chronicShort: true, prn: false, inhaler: true, neb: false, amoxi: true, herb: false, oldMed: true, sennaShort: false, cannabis: true, insulin: true });
+  assert.deepEqual(r, { chronicShort: true, prn: false, inhaler: true, mdiSolution: true, neb: false, amoxi: true, herb: false, oldMed: true, sennaShort: false, cannabis: true, insulin: true });
 });
 
 test('ใบสรุปยา OPD: หัวดวง หน้า 90×60 จำนวน #N ชื่อยาวไม่ถูกตัด (4ea6a23 7ffff5d e00b48e 5cf0c0c)', async () => {
