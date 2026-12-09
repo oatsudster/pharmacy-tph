@@ -3530,14 +3530,24 @@ function updateFloatNeed(tr) {
 //   (HN จริง 2026-12-04: cetirizine แพทย์สั่ง 10 แต่หน้าต่างเภสัชกรขึ้นควรได้ 113 — จพ. ปรับแค่ simvastatin/amlodipine)
 //   bridge เก่า (ไม่มี byPharm): เฉพาะหน้าต่าง จพ. ใช้จำนวนที่เห็นครั้งแรก · หน้าต่างเภสัชกรเห็นใบสั่งหลัง จพ. ปรับแล้ว แยกไม่ได้ → คำนวณ
 // ช่อง "ต้องจ่าย/ควรได้" ของยาที่แพทย์ใส่จำนวนมาเอง — หน้าต่างเภสัชกรแยกขวด/ซอง/แผงของยา prepack ให้นับง่ายเหมือนเดิม
-function docQtyHtml(q, unit, pk) {
+// lo > 0 = แพทย์ใส่จำนวนถึงนัดแต่มียาเหลือ → แสดงจำนวนหลังหักยาเหลือ (q − lo) ให้ จพ. แก้ (ผู้ใช้ขอ 2026-12-09)
+function docQtyHtml(q, unit, pk, lo) {
   const u = escHtml(unit || 'เม็ด');
-  if (pk && Number.isInteger(+q)) {
-    const { parts, rem } = prepackSplit(+q, pk.packs);
+  const net = lo > 0 ? Math.max(0, Math.ceil(q - lo)) : q;
+  const note = lo > 0 ? `แพทย์ ${escHtml(fmtNum(q))} − เหลือ ${escHtml(fmtNum(lo))}` : 'ตามแพทย์';
+  if (lo > 0 && net <= 0) return `ไม่ต้องจ่าย<div class="muted">${note}</div>`;
+  if (pk && Number.isInteger(+net)) {
+    const { parts, rem } = prepackSplit(+net, pk.packs);
     if (parts.length) return [...parts.map(([n, pu]) => `${n} ${escHtml(pu)}`), ...(rem ? [`${rem} ${u}`] : [])].join(' + ')
-      + `<div class="muted">รวม ${escHtml(fmtNum(q))} ${u} · ตามแพทย์</div>`;
+      + `<div class="muted">รวม ${escHtml(fmtNum(net))} ${u} · ${note}</div>`;
   }
-  return `${escHtml(fmtNum(q))}<div class="muted">${u} · ตามแพทย์</div>`;
+  return `${escHtml(fmtNum(net))}<div class="muted">${u} · ${note}</div>`;
+}
+// แพทย์ใส่จำนวน "ถึงนัด" เอง (≥ 80% ของวันนัด × ใช้/วัน เช่น losec 113 เม็ด นัด 113 วัน) แล้วคนไข้มียาเหลือ
+// → ยังต้องหักยาเหลือ (HN จริง 2026-12-09: losec เหลือ 20 แพทย์ key 113 → จพ. แก้เป็น 93)
+// จำนวนสั้นๆ ที่ไม่ถึงนัด (cetirizine 10 เม็ด) = ตั้งใจให้เท่านั้น ไม่หัก
+function docQtyCoversAppt(q, use, days) {
+  return !!(q > 0 && days > 0 && use && use.perDay > 0 && !use.prn && q >= 0.8 * days * use.perDay);
 }
 function doctorQty(u) {
   if (!u) return null;
@@ -3731,7 +3741,9 @@ function renderFloatLeftover() {
         const loPack = pkLo && (pkLo.packs.find(([, u]) => (r.loUnit || '').includes(u)) || pkLo.packs[pkLo.packs.length - 1]);
         const loTabs = loPack ? r.lo * loPack[0] : r.lo;
         const pendingMark = r.userNoAdj && Object.keys(noAdjPending).some(k => noAdjPending[k] && drugMatches(k, r.cname)) ? ' — ยังไม่บันทึก' : '';
-        const tag = r.docQty ? '<span class="tag info">👨‍⚕️ แพทย์ใส่จำนวนมาเอง — ไม่ปรับถึงนัด</span>'
+        const docLo = r.docQty && r.kind === 'tablet' && r.hasLo && loTabs > 0 && docQtyCoversAppt(r.docQty, r.use, days) ? loTabs : 0;
+        const tag = docLo ? `<span class="tag">👨‍⚕️ แพทย์ใส่จำนวนถึงนัดมาเอง — หักยาเหลือ ${escHtml(fmtNum(docLo))} แล้ว แก้จำนวนใน HOSxP</span>`
+          : r.docQty ? '<span class="tag info">👨‍⚕️ แพทย์ใส่จำนวนมาเอง — ไม่ปรับถึงนัด</span>'
           : r.userNoAdj ? `<span class="tag info">🚫 ไม่ต้องปรับตามนัด${pendingMark}</span>`
           : insulin ? `<span class="tag info">💉 อินซูลิน — คิดเป็น vial (1 vial = ${INSULIN_VIAL_UNITS.toLocaleString()} ยูนิต) · ใช้ = ยูนิต/วัน${r.use && r.use.insulinPerDay == null ? ' · อ่านวิธีใช้ไม่ครบ — กรอกเอง' : ''}</span>`
           : r.kind === 'inhaler' ? '<span class="tag info">💨 ยาพ่น — ไม่ปรับจำนวน</span>'
@@ -3747,14 +3759,14 @@ function renderFloatLeftover() {
           <td class="drug">${escHtml(r.name)}${r.use ? `<div class="use">${escHtml(r.use.text)}</div>` : ''}${tag}${r.canToggle ? `<div><button type="button" class="na" data-na="${escHtml(r.cname)}">${r.userNoAdj ? '↩ ให้ปรับตามนัด' : '🚫 ไม่ต้องปรับ'}</button></div>` : ''}</td>
           <td class="lo">${r.hasLo ? escHtml(r.lo) : '<span class="muted">0</span>'}<div class="muted">${escHtml(r.loUnit)}</div></td>
           <td>${adjust ? `<input class="pd${auto ? ' auto' : ''}" type="number" min="0" step="0.5" inputmode="decimal" placeholder="0" value="${auto}">` : ''}</td>
-          <td class="need${r.docQty ? ' dr' : ' zero'}">${r.docQty ? docQtyHtml(r.docQty, r.use.qtyUnit || r.unit, pk) : '—'}</td>
+          <td class="need${r.docQty ? ' dr' : ' zero'}">${r.docQty ? docQtyHtml(r.docQty, r.use.qtyUnit || r.unit, pk, docLo) : '—'}</td>
           ${SHOW_KEYED && floatMode === 'rph' ? `<td class="keyed na">${r.use && r.use.qty != null ? `${escHtml(fmtNum(r.use.qty))}<div class="muted">${escHtml(r.use.qtyUnit || '')}</div>` : '—'}</td>` : ''}
         </tr>`; }).join('')}</tbody>
     </table>
     ${loOnlyNote}
     ${Object.keys(noAdjPending).length ? `<div class="savebar">มีการเปลี่ยนแปลงที่ยังไม่บันทึก ${Object.keys(noAdjPending).length} รายการ
       <button type="button" class="save" data-na-save="1">💾 บันทึก</button><button type="button" data-na-cancel="1">ยกเลิก</button></div>` : ''}
-    <div class="muted calc-note" style="margin-top:6px">ต้องจ่าย = (${floatRoundDays(days)} วัน × ใช้/วัน) − ยาเหลือ แล้วปัดขึ้น (นัด ${days} วัน: ปัดขึ้นเต็มเลข 5 ถ้าห่างไม่เกิน 2 วัน ลงท้าย 5/0 ใช้ตามนัด นอกนั้นเผื่อ ${FLOAT_EXTRA_DAYS} วัน) · ปรับเฉพาะยาเม็ด/แคปซูล (ไม่รวมยาบรรเทาอาการ/ยาฆ่าเชื้อ) · ยาที่แพทย์ใส่จำนวนมาเอง (ไม่ใช่ 0) ให้ตามแพทย์ · อินซูลิน: ใช้ = ยูนิต/วัน คิดเป็น vial (1 vial = ${INSULIN_VIAL_UNITS.toLocaleString()} ยูนิต)</div>`;
+    <div class="muted calc-note" style="margin-top:6px">ต้องจ่าย = (${floatRoundDays(days)} วัน × ใช้/วัน) − ยาเหลือ แล้วปัดขึ้น (นัด ${days} วัน: ปัดขึ้นเต็มเลข 5 ถ้าห่างไม่เกิน 2 วัน ลงท้าย 5/0 ใช้ตามนัด นอกนั้นเผื่อ ${FLOAT_EXTRA_DAYS} วัน) · ปรับเฉพาะยาเม็ด/แคปซูล (ไม่รวมยาบรรเทาอาการ/ยาฆ่าเชื้อ) · ยาที่แพทย์ใส่จำนวนมาเอง (ไม่ใช่ 0) ให้ตามแพทย์ ถ้าใส่ถึงนัดแล้วมียาเหลือ = จำนวนแพทย์ − ยาเหลือ · อินซูลิน: ใช้ = ยูนิต/วัน คิดเป็น vial (1 vial = ${INSULIN_VIAL_UNITS.toLocaleString()} ยูนิต)</div>`;
   out.querySelectorAll('tr[data-key]').forEach(tr => {
     const inp = tr.querySelector('.pd');
     if (inp && tr.dataset.key in userPd) { inp.value = userPd[tr.dataset.key]; inp.dataset.user = '1'; inp.classList.remove('auto'); }
