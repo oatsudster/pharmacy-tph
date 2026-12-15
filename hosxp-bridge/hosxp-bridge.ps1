@@ -366,8 +366,13 @@ function DbNightMeds($path) {
   # ยาที่คีย์ข้ามเที่ยงคืน (OPD/ER ไม่มี AN): HOSxP เก็บ rxdate = วันที่ visit แต่ rxtime = เวลาคีย์จริงหลังเที่ยงคืน
   # เช่น มา ER 1/12 23:53 คีย์ยา 00:01 → rxdate 1/12 rxtime 00:01 = "1/12 เช้ามืด" หลุดเวร (HN 5201422 2/12/69)
   # visit บ่าย/ค่ำ (≥12:00) แต่ rxtime ก่อนเที่ยงและก่อน vsttime → ใช้ vsttime (visit ลงทะเบียนล่วงหน้า 08:00 ไม่โดน)
-  $rxt = ("IF(IFNULL(o.an,'')<>'' AND o.vstdate=o.rxdate AND o.vsttime>o.rxtime, " +
-    "IF(o.last_modified IS NULL, o.vsttime, IF(DATE(o.last_modified)=o.rxdate, GREATEST(o.rxtime, LEAST(TIME(o.last_modified), o.vsttime)), o.rxtime)), " +
+  # ER แล้ว admit อีกแบบ: HOSxP ตั้ง rxtime = vsttime = เวลามา ER (18:31) แต่คีย์ยาจริง 20:04 admit 21:00 (HN 6600840 14/12/69)
+  # → เพดานเวลาคีย์ = เวลา admit (ไม่ใช่ vsttime) เพื่อให้ยาที่คีย์ใน ER หลังลงทะเบียนนับตามเวลาคีย์ ส่วนการแก้หลัง admit ยังไม่เลื่อน
+  #   admit ข้ามวัน = ไม่มีเพดานในวันนั้น · ไม่มี ipt/regtime ผิดปกติ = vsttime เหมือนเดิม
+  #   (ทดสอบ 15/11–14/12/69: เข้าเวร 28 รายการ 7 AN ที่หลุดจริง · ออก 6 รายการ 2 AN = ER 07:3x คีย์ยาโดยเวรเช้า 08:08–09:57)
+  $rxt = ("IF(IFNULL(o.an,'')<>'' AND o.vstdate=o.rxdate AND o.vsttime>=o.rxtime, " +
+    "IF(o.last_modified IS NULL, o.vsttime, IF(DATE(o.last_modified)=o.rxdate, GREATEST(o.rxtime, LEAST(TIME(o.last_modified), " +
+    "IF(i.regdate>o.rxdate, TIME('23:59:59'), IF(i.regdate=o.rxdate AND i.regtime>o.vsttime, i.regtime, o.vsttime)))), o.rxtime)), " +
     "IF(o.vstdate=o.rxdate AND o.vsttime>='12:00:00' AND o.rxtime<'12:00:00' AND o.rxtime<o.vsttime, o.vsttime, o.rxtime))")
   $rows = DbQuery ("SELECT o.vn, o.an, o.hn, DATE_FORMAT(o.rxdate,'%Y-%m-%d') AS rxdate, TIME_FORMAT($rxt,'%H:%i') AS rxtime, " +
     "o.dep_code, k.department, o.staff, o.icode, d.name, d.strength, d.units, d.dosageform, o.qty, " +
