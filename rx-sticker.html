@@ -298,6 +298,22 @@ td.use .use-ed input { font: inherit; font-size: 13.5px; padding: 4px 6px; borde
 .bstk .ck { display: inline-flex; align-items: center; margin-right: 2.2mm; }
 .bstk .ft { font-size: 8.5pt; display: flex; gap: 1.2mm; align-items: flex-end; white-space: nowrap; padding-top: .6mm; }
 .blank-prev { display: flex; gap: 14px; flex-wrap: wrap; }
+.iv-form { display: grid; grid-template-columns: 110px minmax(0, 520px); gap: 8px 12px; align-items: center; }
+.iv-form > span:nth-child(odd) { font-weight: 600; color: var(--primary-dark); }
+.iv-form input[type=text], .iv-form select { font: inherit; padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; }
+.iv-form input[type=number] { font: inherit; padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; }
+.iv-opts { display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+.iv-best { border: 2px solid var(--primary); border-radius: 12px; padding: 12px 14px; background: #f3faf5; max-width: 640px; }
+.iv-best h3 { margin: 0 0 8px; font-size: 16px; color: var(--primary-dark); }
+.iv-steps { margin: 0; padding-left: 22px; font-size: 16px; line-height: 1.7; }
+.iv-steps b { color: #b45309; font-size: 18px; }
+.iv-res { margin-top: 8px; font-size: 14px; }
+.iv-warn { margin-top: 6px; color: #b91c1c; font-size: 13.5px; font-weight: 600; }
+.iv-tbl { border-collapse: collapse; margin-top: 12px; font-size: 13.5px; }
+.iv-tbl th, .iv-tbl td { border: 1px solid var(--border); padding: 5px 8px; text-align: left; }
+.iv-tbl th { background: #eef5f0; }
+.iv-tbl tr.sel td { background: #f3faf5; font-weight: 600; }
+.iv-tbl tr { cursor: pointer; }
 .blank-prev .pv { border: 1px dashed #9db3a5; border-radius: 6px; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.08); }
 .blank-prev .cap { font-size: 12.5px; color: var(--text-mid); margin-top: 4px; text-align: center; }
 .blank-prev label { cursor: pointer; }
@@ -388,6 +404,7 @@ td.use .use-ed input { font: inherit; font-size: 13.5px; padding: 4px 6px; borde
 <div class="tabbar" id="tabs-bk">
   <button class="tab" data-v="night" onclick="setView('night')">🌙 Night Restock<small>ยาเวรบ่าย-ดึก คืนรถยา</small></button>
   <button class="tab" data-v="blank" onclick="setView('blank')">⚡ Blank Labels<small>ฉลากเขียนมือ (ไฟดับ)</small></button>
+  <button class="tab" data-v="iv" onclick="setView('iv')">🧪 IV Fluid Mix<small>ผสมสารน้ำเฉพาะราย</small></button>
 </div>
 
 <!-- ยาที่ใช้เวรบ่าย-ดึก (คืนรถยา) — เดิมเป็นหน้า night-meds.html แยก ย้ายมาเป็นแท็บนี้ 2026-11-15 ·
@@ -446,6 +463,27 @@ td.use .use-ed input { font: inherit; font-size: 13.5px; padding: 4px 6px; borde
       <label class="hint" style="margin:0;font-weight:600">จำนวน <input class="cp" style="width:64px" type="number" id="ee-n" min="1" max="100" value="1"> ดวง</label>
       <button class="btn btn-gold" onclick="printEeBlank()">🖨 พิมพ์ฉลากเสริม</button>
     </div>
+  </div>
+</div>
+
+<!-- ผสมสารน้ำเฉพาะราย (ผู้ใช้ขอ 2026-12-18) — คำนวณใน lib/iv-mix.js · ไม่เชื่อม HOSxP ไม่บันทึกอะไร -->
+<div class="wrap1" id="view-iv" style="display:none">
+  <div class="card">
+    <h2>🧪 ผสมสารน้ำเฉพาะราย — สารน้ำขวด 500/1000 ml + 50% Dextrose (ขวด 50 ml)</h2>
+    <div class="hint" style="margin:0 0 10px">พิมพ์ order แพทย์ เช่น <b>D12%NSS</b>, <b>D10S</b>, <b>D12.5 N/2</b>, <b>D10 N/3 1000 ml</b> หรือเลือกเองด้านล่าง ·
+      แนะนำสารน้ำพื้นฐานที่มี dextrose สูงสุดแต่ไม่เกิน order และ NaCl ตรงกัน (ต้องเติม 50%D น้อยสุด NaCl เจือจางน้อยสุด) · ปัดเป็น ml เต็ม แล้วคำนวณความเข้มข้นจริงย้อนกลับ</div>
+    <div class="iv-form">
+      <span>Order แพทย์</span><input type="text" id="iv-order" placeholder="เช่น D12%NSS 1000 ml" oninput="ivFromOrder()" autocomplete="off">
+      <span></span><div id="iv-parse" class="hint" style="margin:0"></div>
+      <span>Dextrose</span><span><input type="number" id="iv-dex" min="0.5" max="49" step="0.5" style="width:90px" oninput="ivRender()"> %</span>
+      <span>ชนิดสารน้ำ</span><select id="iv-salt" onchange="ivRender()"></select>
+      <span>ปริมาตรที่สั่ง</span><select id="iv-vol" onchange="ivRender()"><option value="">ตามขนาดขวด</option><option value="500">500 ml</option><option value="1000">1000 ml</option></select>
+      <span>วิธีผสม</span><span class="iv-opts">
+        <label><input type="radio" name="iv-mode" value="withdraw" checked onchange="ivRender()"> ดึงสารน้ำออกก่อน แล้วเติม 50%D (ปริมาตรคงที่)</label>
+        <label><input type="radio" name="iv-mode" value="add" onchange="ivRender()"> เติม 50%D เพิ่มโดยไม่ดึงออก</label>
+        <label><input type="checkbox" id="iv-nafix" onchange="ivRender()"> ชดเชย NaCl ด้วย 3% NaCl ให้ NaCl ตรง order</label></span>
+    </div>
+    <div id="iv-out" style="margin-top:12px"></div>
   </div>
 </div>
 
@@ -2332,6 +2370,60 @@ window.addEventListener('message', e => {
   if (f && e.source === f.contentWindow && e.data && +e.data.tphFrameH > 0) f.style.height = Math.max(420, +e.data.tphFrameH + 8) + 'px';
 });
 
+// ── ผสมสารน้ำเฉพาะราย (lib/iv-mix.js) ──
+let IV_SEL = 0;
+function ivInit() {
+  const sel = document.getElementById('iv-salt');
+  if (!sel.options.length) sel.innerHTML = TphIvMix.SALTS.map(s => `<option value="${s.v}">${s.label}</option>`).join('');
+  ivRender();
+  document.getElementById('iv-order').focus();
+}
+function ivFromOrder() {
+  const t = document.getElementById('iv-order').value.trim(), out = document.getElementById('iv-parse');
+  if (!t) { out.textContent = ''; return; }
+  const o = TphIvMix.parseOrder(t);
+  if (!o.ok) { out.innerHTML = '<span style="color:#b91c1c">⚠️ ' + escHtml(o.error) + '</span>'; return; }
+  document.getElementById('iv-dex').value = o.dex;
+  document.getElementById('iv-salt').value = String(o.salt);
+  if (o.vol) document.getElementById('iv-vol').value = String(o.vol);
+  out.textContent = `อ่านได้: D${o.dex}% ${TphIvMix.saltShort(o.salt)}${o.vol ? ' ' + o.vol + ' ml' : ''}`;
+  IV_SEL = 0; ivRender();
+}
+function ivCalc() {
+  const sv = document.getElementById('iv-salt').value;
+  const order = { dex: parseFloat(document.getElementById('iv-dex').value), salt: sv === 'ar' ? 'ar' : parseFloat(sv), vol: +document.getElementById('iv-vol').value || null };
+  const opt = { mode: (document.querySelector('input[name=iv-mode]:checked') || {}).value, naFix: document.getElementById('iv-nafix').checked };
+  return TphIvMix.compute(order, opt);
+}
+function ivRender() {
+  const out = document.getElementById('iv-out');
+  if (!(parseFloat(document.getElementById('iv-dex').value) > 0)) { out.innerHTML = '<div class="hint">ใส่ order หรือ % dextrose</div>'; return; }
+  const r = ivCalc();
+  if (!r.ok) { out.innerHTML = '<div class="iv-warn">⚠️ ' + escHtml(r.error) + '</div>'; return; }
+  if (IV_SEL >= r.plans.length) IV_SEL = 0;
+  const p = r.plans[IV_SEL], f = TphIvMix.fmt;
+  const steps = [`ใช้ <b>${escHtml(p.base.name)}</b> ขวด ${p.base.vol} ml${p.bottles > 1 ? ` <b>× ${p.bottles} ขวด</b> (ผสมแบบเดียวกันทุกขวด)` : ''}`];
+  if (p.withdraw) steps.push(`ดึงสารน้ำออก <b>${p.withdraw} ml</b> ทิ้ง`);
+  if (p.d50) steps.push(`เติม 50% Dextrose <b>${p.d50} ml</b> (เปิด ${p.d50Vials} ขวด${p.d50Waste ? ` เหลือทิ้ง ${p.d50Waste} ml` : ''})`);
+  if (p.nacl3) steps.push(`เติม 3% NaCl <b>${p.nacl3} ml</b>`);
+  if (!p.d50 && !p.nacl3) steps.push('ไม่ต้องเติม — ใช้สารน้ำนี้ได้เลย');
+  const res = `ได้ dextrose <b>${f(p.dexAct, 2)}%</b>${p.naAct != null ? ` · NaCl ${f(p.naAct, 2)}%` : ''} · ปริมาตร ${p.final} ml/ขวด · dextrose ${f(p.grams, 1)} g (${f(p.kcal, 0)} kcal) · Osmolarity ≈ ${f(p.osm, 0)} mOsm/L`;
+  const rows = r.plans.map((q, i) => `<tr class="${i === IV_SEL ? 'sel' : ''}" onclick="IV_SEL=${i};ivRender()"><td>${i === 0 ? '⭐ ' : ''}${escHtml(q.base.name)} ${q.base.vol}${q.bottles > 1 ? ' ×' + q.bottles : ''}</td>
+    <td>${q.withdraw || '–'}</td><td>${q.d50 || '–'}${q.d50 ? ' (' + q.d50Vials + ' ขวด)' : ''}</td>${r.plans.some(z => z.nacl3) ? `<td>${q.nacl3 || '–'}</td>` : ''}
+    <td>${f(q.dexAct, 2)}%</td><td>${q.naAct != null ? f(q.naAct, 2) + '%' : f(q.elecPct, 0) + '% ของเดิม'}</td><td>${q.final}</td><td>${f(q.osm, 0)}</td></tr>`).join('');
+  out.innerHTML = `<div class="iv-best"><h3>${IV_SEL === 0 ? '⭐ แนะนำ: ' : ''}${escHtml(r.label)} ${p.final} ml${p.bottles > 1 ? ' × ' + p.bottles + ' ขวด' : ''}</h3>
+    <ol class="iv-steps">${steps.map(s => '<li>' + s + '</li>').join('')}</ol>
+    <div class="iv-res">${res}</div>${p.warnings.map(w => '<div class="iv-warn">⚠️ ' + escHtml(w) + '</div>').join('')}
+    <div class="actions" style="margin-top:10px"><button class="btn btn-sm" onclick="ivCopy()">📋 คัดลอกวิธีผสม</button></div></div>
+    ${r.plans.length > 1 ? `<div class="hint" style="margin-top:12px">ทางเลือกอื่น (กดแถวเพื่อดูวิธีผสม)</div>
+    <table class="iv-tbl"><tr><th>สารน้ำพื้นฐาน (ml)</th><th>ดึงออก ml</th><th>50%D ml</th>${r.plans.some(z => z.nacl3) ? '<th>3% NaCl ml</th>' : ''}<th>Dextrose จริง</th><th>NaCl จริง</th><th>ปริมาตร ml</th><th>mOsm/L</th></tr>${rows}</table>` : ''}`;
+}
+function ivCopy() {
+  const r = ivCalc(); if (!r.ok) return;
+  const t = TphIvMix.planText(r, r.plans[IV_SEL] || r.plans[0]);
+  (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => showStatus('📋 คัดลอกวิธีผสมแล้ว'), () => showStatus('คัดลอกไม่ได้ — เลือกข้อความเอง'));
+}
+
 function setView(v, noLoad) {
   document.querySelectorAll('.tabbar .tab').forEach(t => t.classList.toggle('active', t.dataset.v === v));
   document.getElementById('view-rx').style.display = v === 'rx' ? '' : 'none';
@@ -2341,11 +2433,12 @@ function setView(v, noLoad) {
   document.getElementById('view-pre').style.display = v === 'pre' ? '' : 'none';
   if (v === 'md' || v === 'pre') mdCardTo(v);
   document.getElementById('view-blank').style.display = v === 'blank' ? '' : 'none';
+  document.getElementById('view-iv').style.display = v === 'iv' ? '' : 'none';
   document.getElementById('view-ins').style.display = v === 'ins' ? '' : 'none';
   document.getElementById('view-night').style.display = v === 'night' ? '' : 'none';
   try { localStorage.setItem('rx_sticker_view', v); } catch (e) {}
   if (v === 'md' || v === 'pre') { if (!noLoad) loadIpd(); }
-  else if (v === 'ipd') loadIpd(); else if (v === 'hme') loadHme(); else if (v === 'blank') { renderBlank(); renderEeBlank(); } else if (v === 'ins') { insInit(); insRender(); } else if (v === 'night') nightInit(); else document.getElementById('f-hn').focus();
+  else if (v === 'ipd') loadIpd(); else if (v === 'hme') loadHme(); else if (v === 'blank') { renderBlank(); renderEeBlank(); } else if (v === 'ins') { insInit(); insRender(); } else if (v === 'night') nightInit(); else if (v === 'iv') ivInit(); else document.getElementById('f-hn').focus();
 }
 
 // เปิดจากหน้าต่างลอย จพ. ใน clinic.html (ผู้ใช้ขอ 2026-11-19): #opdsum=HN = 🧾 สรุปรายการยา · #refer=HN = 🏥 สรุปยาส่งต่อ รพ.สต.
@@ -2391,6 +2484,7 @@ document.addEventListener('DOMContentLoaded', () => {
   try { v = localStorage.getItem('rx_sticker_view') || 'rx'; } catch (e) {}
   if (location.hash === '#hme' || location.hash === '#hme-auto') v = 'hme';
   if (location.hash === '#night') v = 'night';
+  if (location.hash === '#iv') v = 'iv';
   loadHmeOpts();
   // เปิดจาก HME-AutoPrint.bat (#hme-auto) = เครื่องนี้มีไว้พิมพ์ยากลับบ้าน → เปิดพิมพ์อัตโนมัติให้เลย ไม่ต้องติ๊กเอง
   if (location.hash === '#hme-auto' && !document.getElementById('hme-auto').checked) {
@@ -2398,7 +2492,7 @@ document.addEventListener('DOMContentLoaded', () => {
     try { localStorage.setItem('hme_opts', JSON.stringify({ auto: true })); } catch (e) {}
   }
   if (AUTO_SUM_RE.test(location.hash)) v = 'rx';
-  setView(['ipd', 'md', 'pre', 'hme', 'blank', 'ins', 'night'].includes(v) ? v : 'rx');
+  setView(['ipd', 'md', 'pre', 'hme', 'blank', 'ins', 'night', 'iv'].includes(v) ? v : 'rx');
   autoOpdSum();
   window.addEventListener('hashchange', autoOpdSum);   // popup เดิมถูกเปิดซ้ำด้วย HN ใหม่ = เปลี่ยนแค่ hash ไม่โหลดหน้าใหม่
   if (v !== 'hme' && document.getElementById('hme-auto').checked) loadHme();
@@ -2415,6 +2509,7 @@ TphHeader.mount({ from: '.topbar', title: 'h1', sub: '.sub' });
 </script>
 <!-- แถบหัวข้อด้านซ้าย (lib/side-tabs.js) — ใช้ปุ่ม tab เดิมของหน้านี้ -->
 <script src="lib/side-tabs.js"></script>
+<script src="lib/iv-mix.js"></script>
 <script>
 TphSideTabs.mount({ tabs: '#tabs-opd', group: 'ผู้ป่วยนอก · OPD' });
 TphSideTabs.mount({ tabs: '#tabs-ipd', group: 'ผู้ป่วยใน · IPD' });
