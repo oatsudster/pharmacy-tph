@@ -48,3 +48,18 @@ test('F07: ใส่ PIN ผ่านในหน้าแรก = เริ่�
   assert.equal(w.localStorage.getItem('tph_auth_v1'), '1');
   assert.equal(w.sessionStorage.getItem('tph_admin_unlock_v1'), null);
 });
+
+// ผู้ใช้ขอ 2026-12-18: ยกเลิกออกจากระบบอัตโนมัติเมื่อไม่ได้ใช้งาน (เดิม 30 นาที → ต้องใส่รหัสผ่านใหม่)
+test('ไม่ได้ใช้งานนานแค่ไหนก็ไม่ logout / ไม่ขึ้นหน้าต่างเตือน — ออกเฉพาะกดปุ่มออก', () => {
+  const w = page();
+  const timers = [];
+  w.setTimeout = (fn, ms) => { timers.push(ms || 0); return 0; };
+  w.setInterval = (fn, ms) => { timers.push(ms || 0); return 0; };
+  w.localStorage.setItem('tph_auth_v1', '1');
+  w.eval(read('lib/session-timeout.js'));
+  assert.deepEqual(timers.filter(ms => ms >= 60000), [], 'ไม่มีตัวจับเวลาหมดอายุ');
+  assert.equal(w.document.getElementById('st-overlay'), null);
+  assert.equal(w.localStorage.getItem('tph_auth_v1'), '1');
+  assert.equal(typeof w.tphSessionWatch, 'function');     // หน้าต่างลอยยังเรียกได้ไม่ error
+  assert.equal(typeof w.tphSessionActivity, 'function');
+});
