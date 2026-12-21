@@ -295,7 +295,33 @@ def worker_call(cfg, path, body=None, timeout=20):
         return json.loads(r.read().decode('utf-8'))
 
 
+# โค้ดเปลี่ยน (git pull) → เปิดตัวใหม่แทนตัวเอง ไม่ต้องไปปิด process เอง (ผู้ใช้ขอ 2026-12-21)
+#   md_abbr.mjs / lib/*.js / rx-sticker.html ไม่ต้องรีสตาร์ท — Node อ่านไฟล์ใหม่ทุกครั้งที่ค้น
+CODE_FILES = [os.path.abspath(__file__), os.path.abspath(hx.__file__)]
+LOCK = None
+
+
+def code_stamp():
+    try:
+        return tuple(os.path.getmtime(p) for p in CODE_FILES)
+    except OSError:
+        return None
+
+
+def restart_self():
+    log('โค้ดเปลี่ยน — เปิดตัวใหม่')
+    if LOCK is not None:
+        LOCK.close()
+    flags = getattr(subprocess, 'CREATE_NO_WINDOW', 0) | getattr(subprocess, 'DETACHED_PROCESS', 0)
+    try:
+        subprocess.Popen([sys.executable, os.path.abspath(__file__)], creationflags=flags, close_fds=True)
+    except Exception as e:  # noqa: BLE001
+        log(f'เปิดตัวใหม่ไม่ได้ ({e}) — รอ Task Scheduler ปลุก (ทุก 5 นาที)')
+    sys.exit(0)
+
+
 def loop(cfg):
+    stamp = code_stamp()
     db = None
     fails = 0
     log('เริ่มทำงาน')
@@ -327,6 +353,10 @@ def loop(cfg):
                 worker_call(cfg, '/med/result', {'id': j.get('id'), 'chat': j.get('chat'), 'q': j.get('q', ''), 'text': text, 'hn': hn})
             except Exception as e:  # noqa: BLE001
                 log(f'ส่งผลไม่ได้ ({e})')
+        now_stamp = code_stamp()
+        if stamp and now_stamp and now_stamp != stamp:
+            time.sleep(2)   # รอ git เขียนไฟล์ให้เสร็จ
+            restart_self()
         time.sleep(POLL_SEC)
 
 
@@ -338,7 +368,8 @@ def main():
         sys.stdout.reconfigure(encoding='utf-8')
         print(handle(hx.db_connect(), a.once)[0])
         return
-    lock = socket.socket()
+    global LOCK
+    lock = LOCK = socket.socket()
     try:
         lock.bind(('127.0.0.1', LOCK_PORT))
     except OSError:
