@@ -177,28 +177,36 @@ def allergies(db, hn):
                     "ORDER BY report_date", (hn,))
 
 
-def abbr_all(rows):
-    """ชื่อยา/วิธีใช้ย่อ/หน่วย แบบใบสรุปรายการยา OPD + ยากลับบ้าน — รันโค้ดจริงของ rx-sticker.html ผ่าน md_abbr.mjs
-    Node ใช้ไม่ได้ = None (ใช้ชื่อ/วิธีใช้เต็มจาก HOSxP แทน)"""
-    inp = [{'icode': hx.s(r['icode']), 'name': clean(r['name']), 'strength': clean(r['strength']), 'namePrint': clean(r['name_print']),
-            'usage': clean(r['usage_text']), 'units': clean(r['units']), 'form': clean(r['dosageform'])} for r in rows]
+def pick_all(groups, today):
+    """เลือก visit ยาเดิม + ชื่อยา/วิธีใช้ย่อ/หน่วย — รันโค้ดจริงของ rx-sticker.html + lib/smart-rx.js ผ่าน md_abbr.mjs
+    ซ่อน visit ที่มีแต่ยาบรรเทาอาการ (คลินิกกายภาพ สมุนไพรเมื่อมีอาการ) และ visit ที่ยาเรื้อรังซ้ำกับครั้งใหม่กว่า (ผู้ใช้ขอ 2026-12-21)
+    ผล = [{keep, why, dup, items: [{name, use, unit, skip, chronic, show}]}] ตามลำดับ groups
+    Node ใช้ไม่ได้ = None (แสดงทุก visit ด้วยชื่อ/วิธีใช้เต็มจาก HOSxP แบบเดิม)"""
+    inp = {'today': today.isoformat(), 'groups': [
+        {'date': (g[1].isoformat() if hasattr(g[1], 'isoformat') else str(g[1]))[:10],
+         'rows': [{'icode': hx.s(r['icode']), 'name': clean(r['name']), 'strength': clean(r['strength']),
+                   'namePrint': clean(r['name_print']), 'usage': clean(r['usage_text']), 'units': clean(r['units']),
+                   'form': clean(r['dosageform']), 'qty': qty_str(r['qty'])} for r in g[2]]} for g in groups]}
     try:
         p = subprocess.run([NODE, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'md_abbr.mjs')],
                            input=json.dumps(inp, ensure_ascii=False).encode('utf-8'), capture_output=True, timeout=20,
                            creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
-        out = json.loads(p.stdout.decode('utf-8'))
-        return out if len(out) == len(rows) else None
+        out = json.loads(p.stdout.decode('utf-8'))['groups']
+        ok = len(out) == len(groups) and all(len(o['items']) == len(g[2]) for o, g in zip(out, groups))
+        return out if ok else None
     except Exception as e:  # noqa: BLE001
-        log(f'md_abbr ใช้ไม่ได้ ({e.__class__.__name__}: {e}) — ใช้วิธีใช้เต็ม')
+        log(f'md_abbr ใช้ไม่ได้ ({e.__class__.__name__}: {e}) — แสดงทุก visit ด้วยวิธีใช้เต็ม')
         return None
 
 
-def report(db, p):
+ALL_RE = re.compile(r'\s+(ทั้งหมด|all)\s*$', re.I)
+
+
+def report(db, p, show_all=False):
     hn = p['hn']
     groups, admitted = old_meds(db, hn)
-    allrows = [r for g in groups for r in g[2]]
-    ab = abbr_all(allrows)
-    abm = {id(r): ab[i] for i, r in enumerate(allrows)} if ab else {}
+    today = dt.date.today()
+    pk = pick_all(groups, today) if groups else None
     ap = appts(db, hn)
     al = allergies(db, hn)
     now = dt.datetime.now()
@@ -213,27 +221,40 @@ def report(db, p):
     out.append('')
     if not groups:
         out.append('ไม่พบการจ่ายยาใน 1 ปีที่ผ่านมา')
-    for i, (title, d, rows) in enumerate(groups):
-        out.append(f"▪ {title} {th_date(d)}" + (' (ล่าสุด)' if i == 0 and len(groups) > 1 else ''))
+    shown = [i for i in range(len(groups)) if show_all or not pk or pk[i]['keep']]
+    hidden = [i for i in range(len(groups)) if i not in shown]
+    for k, gi in enumerate(shown):
+        title, d, rows = groups[gi]
+        pg = pk[gi] if pk else None
+        head = f"▪ {title} {th_date(d)}" + (' (ล่าสุด)' if k == 0 and len(shown) > 1 else '')
+        if pg and not show_all and pg.get('dup'):
+            head += f"  (+ยาเดิม {pg['dup']} รายการ มีในครั้งใหม่กว่าด้านบน)"
+        if pg and not show_all and pg.get('why') == 'fallback':
+            head += '  (ไม่พบยาโรคเรื้อรังใน 1 ปี — แสดงครั้งล่าสุด)'
+        out.append(head)
         seen = set()
         n = 0
         # ใบยากลับบ้านบางใบคีย์จำนวน 1 ทุกรายการ (ไม่ใช่จำนวนจริง) — ไม่แสดงจำนวนทั้งกลุ่ม
         noqty = len(rows) > 1 and all(qty_str(r['qty']) in ('0', '1', '') for r in rows)
-        for r in rows:
+        for ri, r in enumerate(rows):
+            a = pg['items'][ri] if pg else None
+            if a and (a.get('skip') or (not show_all and not a.get('show'))):
+                continue
             key = (r['icode'], clean(r['usage_text']))
             if key in seen:
                 continue
             seen.add(key)
             n += 1
-            a = abm.get(id(r))
-            if a and a.get('skip'):
-                n -= 1
-                continue
             if a and a.get('name'):
                 drug, use, unit = a['name'], a.get('use', ''), a.get('unit', '')
             else:
                 drug, use, unit = clean(f"{hx.s(r['name'])} {hx.s(r['strength'])}"), clean(r['usage_text']), ''
             out.append(f"{n}. {drug}" + (f"  {use}" if use else '') + ('' if noqty else f"  #{qty_str(r['qty'])}" + (f" {unit}" if unit else '')))
+        out.append('')
+    if hidden:
+        why = {'symptom': 'ยาบรรเทาอาการ/ระยะสั้น', 'dup': 'ยาซ้ำกับครั้งใหม่กว่า'}
+        out.append('🙈 ไม่แสดง: ' + ', '.join(f"{groups[i][0]} {th_date(groups[i][1])} ({why.get(pk[i]['why'], '')})" for i in hidden))
+        out.append(f"ดูครบทุก visit: /med {hn} ทั้งหมด")
         out.append('')
     if ap:
         out.append('📅 นัดครั้งต่อไป')
@@ -248,13 +269,15 @@ def report(db, p):
 
 def handle(db, text):
     text = (text or '').strip()
+    show_all = bool(ALL_RE.search(text))
+    text = ALL_RE.sub('', text).strip()
     if not text:
-        return 'พิมพ์ /med ตามด้วย HN, เลขบัตรประชาชน 13 หลัก หรือ ชื่อ สกุล', ''
+        return 'พิมพ์ /med ตามด้วย HN, เลขบัตรประชาชน 13 หลัก หรือ ชื่อ สกุล (ต่อท้าย "ทั้งหมด" = ดูยาทุก visit)', ''
     rows, kind = find_patients(db, text)
     if not rows:
         return f'❌ ไม่พบผู้ป่วยจาก{kind} "{text}"', ''
     if len(rows) == 1:
-        return report(db, rows[0]), rows[0]['hn']
+        return report(db, rows[0], show_all), rows[0]['hn']
     lines = [f'พบ {len(rows) if len(rows) < 16 else "15+"} คน — แตะ HN เพื่อดูประวัติยา']
     for p in rows[:15]:
         lines.append(f"/med_{p['hn']}  {full_name(p)}  อายุ {age_of(p.get('birthday'))} ปี")
