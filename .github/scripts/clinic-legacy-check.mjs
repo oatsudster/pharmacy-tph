@@ -23,8 +23,19 @@ const conv = v => v.mapValue ? Object.fromEntries(Object.entries(v.mapValue.fiel
   : v.arrayValue ? (v.arrayValue.values || []).map(conv)
   : 'integerValue' in v ? Number(v.integerValue) : 'nullValue' in v ? null : Object.values(v)[0];
 
+// login ฐานข้อมูล (F01) — secret FB_SYNC_PASSWORD ของบัญชี sync · ไม่ได้ตั้ง = เรียกแบบไม่ login เหมือนเดิม (ใช้ได้จนกว่าจะเปลี่ยน rules)
+async function fsHeaders() {
+  const password = process.env.FB_SYNC_PASSWORD;
+  if (!password) return {};
+  const r = await fetch('https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=' + API_KEY, { method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ email: 'sync@pharmacy-tph.firebaseapp.com', password, returnSecureToken: true }) });
+  if (!r.ok) throw new Error('login ฐานข้อมูลไม่สำเร็จ: HTTP ' + r.status);
+  return { Authorization: 'Bearer ' + (await r.json()).idToken };
+}
+let headers = null;
 async function getDoc(id) {
-  const res = await fetch(BASE + id + '?key=' + API_KEY);
+  headers = headers || await fsHeaders();
+  const res = await fetch(BASE + id + '?key=' + API_KEY, { headers });
   if (res.status === 404) return null;
   if (!res.ok) fail(`อ่าน ${id} ไม่ได้: HTTP ${res.status}`);
   const d = await res.json();

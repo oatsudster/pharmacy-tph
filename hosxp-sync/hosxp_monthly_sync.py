@@ -109,9 +109,33 @@ def from_fs(x):
     return val
 
 
+# ── login ฐานข้อมูล (F01) — บัญชี sync ใน %LOCALAPPDATA%\HOSxPBridge\firebase-sync.json {"email": "...", "password": "..."}
+# ยังไม่มีไฟล์ = เรียกแบบไม่ login เหมือนเดิม (ใช้ได้จนกว่าจะเปลี่ยน rules) · มีไฟล์แต่ login ไม่ได้ = error ให้เห็น ไม่แอบทำงานแบบไม่มีสิทธิ์
+FS_CRED = os.path.join(os.environ.get('LOCALAPPDATA', '.'), 'HOSxPBridge', 'firebase-sync.json')
+_fs_tok = {'v': None, 'exp': 0.0}
+
+
+def fs_auth_header():
+    if not os.path.exists(FS_CRED):
+        return {}
+    if time.time() > _fs_tok['exp']:
+        with open(FS_CRED, encoding='utf-8-sig') as f:
+            c = json.load(f)
+        req = urllib.request.Request('https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=' + FS_KEY,
+                                     data=json.dumps({'email': c['email'], 'password': c['password'], 'returnSecureToken': True}).encode('utf-8'),
+                                     headers={'Content-Type': 'application/json'})
+        with urllib.request.urlopen(req, timeout=30) as r:
+            d = json.loads(r.read().decode('utf-8'))
+        _fs_tok.update(v=d['idToken'], exp=time.time() + int(d.get('expiresIn', 3600)) - 300)
+    return {'Authorization': 'Bearer ' + _fs_tok['v']}
+
+
 def http(method, url, body=None):
     data = json.dumps(body, ensure_ascii=False).encode('utf-8') if body is not None else None
-    req = urllib.request.Request(url, data=data, method=method, headers={'Content-Type': 'application/json; charset=utf-8'})
+    head = {'Content-Type': 'application/json; charset=utf-8'}
+    if url.startswith(FS):   # token ส่งเฉพาะ Firestore ของเรา
+        head.update(fs_auth_header())
+    req = urllib.request.Request(url, data=data, method=method, headers=head)
     with urllib.request.urlopen(req, timeout=60) as r:
         return json.loads(r.read().decode('utf-8'))
 

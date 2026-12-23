@@ -16,6 +16,8 @@
 <script src="lib/esc-html.js"></script>
 <script src="lib/firebase-app-compat-10.js"></script>
 <script src="lib/firebase-firestore-compat-10.js"></script>
+<script src="lib/firebase-auth-compat-10.js"></script>
+<script src="lib/tph-auth.js"></script>
 <style>
 html.pharm .ins-only { display: none !important; }
 :root {
@@ -111,7 +113,7 @@ details.tech dd { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
 <body>
 <div class="topbar">
   <a href="insurance.html">← ติดตามรายได้งานประกันสุขภาพ</a>
-  <a href="#" class="ins-only" onclick="localStorage.removeItem('tph_ins_auth_v1');location.replace('insurance-login.html');return false">🔒 ออก</a>
+  <a href="#" class="ins-only" onclick="tphLogout();return false">🔒 ออก</a>
   <div><h1>ตรวจสอบที่มาตัวเลข</h1><div class="sub" id="sub">ตัวเลขที่คำนวณจาก HOSxP · ให้แต่ละงานตรวจว่าคิดถูกตามจริง</div></div>
   <div class="right">
     <input id="me" placeholder="ชื่อผู้ตรวจ" aria-label="ชื่อผู้ตรวจ" autocomplete="name">
