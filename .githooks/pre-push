@@ -2,6 +2,15 @@
 # ก่อน push: รันเทสต์ unit + browser ทั้งหมด — ไม่ผ่านแม้ตัวเดียว = ไม่ push (กันปัญหาที่เคยแก้แล้วกลับมา ผู้ใช้ขอ 2026-12-03)
 # ติดตั้งครั้งเดียวต่อเครื่อง:  git config core.hooksPath .githooks
 # ข้ามได้เฉพาะกรณีจำเป็นจริง (เช่น แก้เอกสาร/ข้อมูลอย่างเดียวตอนไม่มี playwright):  SKIP_TESTS=1 git push
+# กันรหัส/โทเคนหลุดขึ้น repo สาธารณะ (gitleaks, 2026-12-23) — ตรวจเฉพาะ commit ที่กำลังจะ push · ข้อยกเว้นอยู่ใน .gitleaks.toml
+# ติดตั้งต่อเครื่อง:  winget install Gitleaks.Gitleaks   (ไม่มีในเครื่อง = เตือนแล้วไปต่อ มี GitHub Actions secret-scan ตรวจซ้ำ)
+gl=$(command -v gitleaks || ls "$LOCALAPPDATA/Microsoft/WinGet/Links/gitleaks.exe" "$LOCALAPPDATA"/Microsoft/WinGet/Packages/Gitleaks.Gitleaks_*/gitleaks.exe 2>/dev/null | head -1)
+if [ -n "$gl" ]; then
+  "$gl" git --no-banner --log-level error --redact=80 --verbose --log-opts="HEAD --not --remotes" "$(git rev-parse --show-toplevel)" \
+    || { echo "pre-push: ❌ พบรหัส/โทเคนใน commit (หรือ gitleaks รันไม่ได้) — ไม่ push · เอาออกจาก commit แล้วเปลี่ยนรหัสนั้น"; exit 1; }
+else
+  echo "pre-push: ⚠️ ไม่มี gitleaks ในเครื่องนี้ — ข้ามการตรวจรหัสหลุด (winget install Gitleaks.Gitleaks)"
+fi
 [ "$SKIP_TESTS" = "1" ] && { echo "pre-push: ข้ามเทสต์ (SKIP_TESTS=1)"; exit 0; }
 root=$(git rev-parse --show-toplevel)
 cd "$root/tests" || exit 1

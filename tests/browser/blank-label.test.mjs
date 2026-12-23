@@ -31,6 +31,7 @@ test('ฉลากเปล่า: แท็บ + พิมพ์ N ดวง + 
     return { n: document.querySelectorAll('#print-area .bstk').length, free: /วิธีใช้/.test(document.querySelector('#print-area .bstk').textContent),
       size: document.getElementById('page-size').textContent };
   });
+  await page.waitForFunction(() => window.__printed, null, { timeout: 10000 });   // เครื่องช้า/รันพร้อมกันหลายไฟล์: 150 ms ไม่พอ (2026-12-23)
   await page.waitForTimeout(150);
   assert.equal(r.n, 5);
   assert.ok(r.free);

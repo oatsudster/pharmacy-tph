@@ -1,0 +1,11 @@
+# gitleaks — กันรหัส/โทเคนหลุดขึ้น repo สาธารณะ (ใช้ใน .githooks/pre-push และ .github/workflows/secret-scan.yml)
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Firebase web API key: ระบุโปรเจกต์เท่านั้น ฝังในหน้าเว็บอยู่แล้วโดยออกแบบ (ความปลอดภัยอยู่ที่ firestore.rules)"
+regexes = ['''AIzaSyDHiTSM[0-9A-Za-z_-]{27}''', '''AIzaSyC5[0-9A-Za-z_-]{31}''']
+
+[[allowlists]]
+description = "X-App-Token ของ AI worker: ฝังในหน้าเว็บอยู่แล้ว ไม่ใช่ความลับ (กันได้แค่การเรียกมั่ว)"
+regexes = ['''x9kQm[0-9A-Za-z_-]+''']

@@ -40,6 +40,12 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }
 
+/* เปลี่ยนหน้าแบบจางสั้นๆ แทนจอขาววาบ (2026-12-23) — Chrome/Edge 126+, Safari 18.2+; เบราว์เซอร์เก่าไม่รู้จัก = เปลี่ยนหน้าแบบเดิม
+   ตัวเปิดใช้ @view-transition ต้องฝังใน <head> ของทุกหน้า (Chrome ไม่รับจากไฟล์นี้ — ลองแล้ว 2026-12-23) ที่นี่ตั้งแค่ความเร็ว */
+@media (prefers-reduced-motion: no-preference) {
+  ::view-transition-old(root), ::view-transition-new(root) { animation-duration: .16s; }
+}
+
 /* ── 3) แก้สีที่อ่านยาก ── */
 .btn-gold, .btn.btn-gold { color: var(--tph-on-gold) !important; }
 .kpi-val.gold { color: var(--tph-gold-text) !important; }
