@@ -14,8 +14,6 @@
 <script src="lib/session-timeout.js"></script>
 <script src="lib/firebase-app-compat-10.js"></script>
 <script src="lib/firebase-firestore-compat-10.js"></script>
-<script src="lib/firebase-auth-compat-10.js"></script>
-<script src="lib/tph-auth.js"></script>
 <script src="lib/staff-registry.js"></script>
 <style>
 /* ฟอนต์ราชการ — แปลงจาก TH SarabunIT๙ / TH Sarabun New (ฟอนต์แห่งชาติ SIPA ใช้ได้เสรี) ไว้ในเว็บ ทุกเครื่องพิมพ์ออกมาเหมือนกัน */
@@ -1129,20 +1127,11 @@ details.fmt .f3, details.fmt .f2 { margin-top: 8px; }
   // ═══════════════ ทะเบียนเจ้าหน้าที่ + คำขอจากฟอร์มไลน์ (staff-update.html) ═══════════════
   let REG = { staff: [] }, REQS = [], DONE = {}, regT = 0;
   const pendingReqs = () => REQS.filter((q) => !DONE[q.id]).sort((a, b) => (a.at < b.at ? -1 : 1));
-  // ฉบับไม่มีเบอร์โทรให้ฟอร์มสาธารณะ — rules เดิมยังไม่รู้จักเอกสารนี้ เขียนไม่ได้จนกว่าจะ deploy rules ใหม่ (ไม่กระทบอย่างอื่น)
-  let pubSent = '';
-  function publishReg() {
-    const js = TphStaff.publicJson(REG);
-    if (!db || js === pubSent) return;
-    pubSent = js;
-    db.collection(TphStaff.COL).doc(TphStaff.PUB).set({ json: js, updated: new Date().toISOString() }).catch(() => {});
-  }
   function saveReg() {
     clearTimeout(regT);
     regT = setTimeout(() => {
       if (db) db.collection(TphStaff.COL).doc(TphStaff.REG).set({ json: JSON.stringify(REG), updated: new Date().toISOString() })
         .catch((e) => setSaved('บันทึกทะเบียนไม่สำเร็จ: ' + e.message));
-      publishReg();
     }, 600);
   }
   // ตัวเลือก "+ เลือกจากทะเบียน" ในคำสั่ง (สร้างใหม่ทุกครั้งที่ทะเบียนเปลี่ยน)
@@ -1238,7 +1227,6 @@ details.fmt .f3, details.fmt .f2 { margin-top: 8px; }
     db.collection(TphStaff.COL).doc(TphStaff.REG).onSnapshot((snap) => {
       try { REG = snap.exists && snap.data().json ? JSON.parse(snap.data().json) : { staff: [] }; } catch (e) { REG = { staff: [] }; }
       REG.staff = REG.staff || [];
-      if (snap.exists && !snap.metadata.fromCache && window.TphAuth && TphAuth.on) publishReg();
       document.querySelectorAll('[data-pick]').forEach((sel) => { sel.innerHTML = pickOptions(); });
       const a = document.activeElement;
       if (!(a && $('v-staff').contains(a) && /INPUT|SELECT/.test(a.tagName))) renderStaff();

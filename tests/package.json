@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "test": "node --test \"unit/*.test.mjs\"",
-    "test:emulator": "firebase emulators:exec --only auth,firestore --project demo-pharmacy-tph --config emulator/firebase.json \"node --test emulator/*.test.mjs\"",
+    "test:emulator": "firebase emulators:exec --only firestore --project demo-pharmacy-tph --config emulator/firebase.json \"node --test emulator/*.test.mjs\"",
     "pretest:emulator": "node -e \"require('fs').copyFileSync('../firestore.rules','emulator/firestore.rules')\"",
     "test:browser": "node --test \"browser/*.test.mjs\""
   },

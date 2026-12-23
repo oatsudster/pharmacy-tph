@@ -110,15 +110,10 @@ input:focus, select:focus { outline: 2px solid color-mix(in srgb, var(--primary)
   try {
     if (!firebase.apps.length) firebase.initializeApp(T.FB);
     db = firebase.firestore();
-    // อ่านฉบับไม่มีเบอร์โทรก่อน · ยังไม่มี (rules เดิม) → ใช้ทะเบียนเต็มแบบเดิม
-    let full = null;
-    const listen = (doc) => db.collection(T.COL).doc(doc).onSnapshot((snap) => {
-      if (doc === T.PUB && !snap.exists) { if (!snap.metadata.fromCache && !full) full = listen(T.REG); return; }
-      if (doc === T.PUB && full) { full(); full = null; }
+    db.collection(T.COL).doc(T.REG).onSnapshot((snap) => {
       try { staff = (snap.exists && snap.data().json ? JSON.parse(snap.data().json).staff : []) || []; } catch (e) { staff = []; }
       if ($('unit').value && !$('list').dataset.touched) drawUnit();
     }, () => {});
-    listen(T.PUB);
   } catch (e) {}
 
   function addPerson() {

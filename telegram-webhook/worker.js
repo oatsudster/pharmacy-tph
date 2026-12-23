@@ -174,7 +174,7 @@ export default {
     } else if (cmd === '/search') {
       await handleSearch(env, chatId, arg);
     } else if (cmd === '/annual') {
-      await replyTelegram(env, chatId, (await annualDocsReminder(env, new Date(), true)) || '✅ งานเอกสารประจำปี (คบส./วัคซีน) ยังไม่ถึงช่วงเตือน หรือทำครบแล้ว');
+      await replyTelegram(env, chatId, (await annualDocsReminder(new Date(), true)) || '✅ งานเอกสารประจำปี (คบส./วัคซีน) ยังไม่ถึงช่วงเตือน หรือทำครบแล้ว');
     } else if (cmd === '/help') {
       await handleHelp(env, chatId);
     }
@@ -201,7 +201,7 @@ export default {
     const reminder = monthlyReminder(new Date(event.scheduledTime));
     if (reminder) ctx.waitUntil(replyTelegram(env, env.TASKS_CHAT_ID || env.ALLOWED_CHAT_ID, reminder));
     // งานเอกสารประจำปี (annual-docs.html): เหลือ 14/7/3/1/0 วัน และทุกวันจันทร์ถ้าเลยกำหนด
-    ctx.waitUntil(annualDocsReminder(env, new Date(event.scheduledTime)).then((t) => t && replyTelegram(env, env.ALLOWED_CHAT_ID, t)).catch((e) => console.error('annual docs', e)));
+    ctx.waitUntil(annualDocsReminder(new Date(event.scheduledTime)).then((t) => t && replyTelegram(env, env.ALLOWED_CHAT_ID, t)).catch((e) => console.error('annual docs', e)));
   },
 };
 
@@ -210,28 +210,15 @@ export default {
 // จำ id ที่เคยเห็นไว้ใน KV 'audit_seen' — รอบแรก (ยังไม่มี key) จำไว้เฉย ๆ ไม่แจ้ง
 const AUDIT_CRON = '*/5 * * * *';
 const AUDIT_URL = 'https://tph-pharmacy.pages.dev/insurance-audit';
-// login ฐานข้อมูล (F01) — secret FB_SYNC_PASSWORD ของบัญชี sync · ไม่ได้ตั้ง = เรียกแบบไม่ login เหมือนเดิม (ใช้ได้จนกว่าจะเปลี่ยน rules)
-let fsTok = { v: null, exp: 0 };
-async function fsHeaders(env) {
-  if (!env.FB_SYNC_PASSWORD) return {};
-  if (Date.now() > fsTok.exp) {
-    const r = await fetch('https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=' + FIREBASE_API_KEY, { method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ email: 'sync@pharmacy-tph.firebaseapp.com', password: env.FB_SYNC_PASSWORD, returnSecureToken: true }) });
-    if (!r.ok) throw new Error('firebase login: ' + r.status);
-    const d = await r.json();
-    fsTok = { v: d.idToken, exp: Date.now() + (Number(d.expiresIn) - 300) * 1000 };
-  }
-  return { Authorization: 'Bearer ' + fsTok.v };
-}
-async function fsDoc(env, name) {
-  const res = await fetch(`https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/(default)/documents/pharmacy_tph/${name}?key=${FIREBASE_API_KEY}`, { headers: await fsHeaders(env) });
+async function fsDoc(name) {
+  const res = await fetch(`https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/(default)/documents/pharmacy_tph/${name}?key=${FIREBASE_API_KEY}`);
   if (res.status === 404) return {};
   if (!res.ok) throw new Error(`firestore ${name}: ${res.status}`);
   return fsFieldsToJs((await res.json()).fields || {});
 }
 async function auditUploadsNotify(env) {
   if (!env.TASKS_CHAT_ID) return;
-  const files = (await fsDoc(env, 'insurance_audit_docs')).files || {};
+  const files = (await fsDoc('insurance_audit_docs')).files || {};
   const ids = Object.keys(files);
   const raw = await env.RATE_LIMIT.get('audit_seen');
   const seen = new Set(raw ? JSON.parse(raw) : []);
@@ -242,7 +229,7 @@ async function auditUploadsNotify(env) {
   if (!raw || !fresh.length) return;
   let topics = {}, metricName = {};
   try {
-    const a = JSON.parse((await fsDoc(env, 'insurance_audit')).json || 'null') || {};
+    const a = JSON.parse((await fsDoc('insurance_audit')).json || 'null') || {};
     for (const t of a.docs || []) topics[t.id] = t.name;
     for (const m of a.metrics || []) metricName[m.id] = m.name;
   } catch (e) { console.error('audit topics', e); }
@@ -286,9 +273,9 @@ const ANNUAL_TASKS = {
 };
 const TH_MS = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
 // ตรรกะเดียวกับ status() ใน annual-docs.html (ปีงบ ต.ค.–ก.ย., doneFy = ปีงบที่ทำเสร็จล่าสุด)
-async function annualDocsReminder(env, now, force) {
+async function annualDocsReminder(now, force) {
   const url = `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/(default)/documents/pharmacy_tph/annual_docs?key=${FIREBASE_API_KEY}`;
-  const res = await fetch(url, { headers: await fsHeaders(env) });
+  const res = await fetch(url);
   if (!res.ok) return null;
   const doc = await res.json();
   const js = doc.fields && doc.fields.json && doc.fields.json.stringValue;
@@ -375,7 +362,7 @@ async function handleSearch(env, chatId, query) {
   let rows;
   try {
     const DATA = await loadBaseData();
-    const state = await loadFirestoreState(env);
+    const state = await loadFirestoreState();
     rows = buildRows(DATA, state);
   } catch (e) {
     console.error('search data load failed', e);
@@ -438,9 +425,9 @@ function fsFieldsToJs(fields) {
   return out;
 }
 
-async function loadFirestoreState(env) {
+async function loadFirestoreState() {
   const url = `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/(default)/documents/${DOC_PATH}?key=${FIREBASE_API_KEY}`;
-  const res = await fetch(url, { headers: await fsHeaders(env) });
+  const res = await fetch(url);
   if (res.status === 404) return { overrides: {}, extras: [], removed: [] };
   if (!res.ok) throw new Error('firestore fetch failed: ' + res.status);
   const doc = await res.json();

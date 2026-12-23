@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://*.googleapis.com; frame-ancestors 'none';">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; frame-ancestors 'none';">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>เข้าสู่ระบบ — ติดตามรายได้งานประกันสุขภาพ</title>
@@ -43,10 +43,6 @@ button { width: 100%; padding: 13px; background: var(--primary); color: #fff; bo
   <button>เข้าสู่ระบบ</button>
   <div class="note">PIN นี้แยกจากระบบห้องยา · เปิดได้เฉพาะหน้าติดตามรายได้และหน้าตรวจที่มาตัวเลข</div>
 </form>
-<script src="lib/firebase-app-compat-10.js"></script>
-<script src="lib/firebase-auth-compat-10.js"></script>
-<script src="lib/tph-auth.js"></script>
-<script>if (window.TphAuth && TphAuth.on) firebase.initializeApp({ apiKey: 'AIzaSyDHiTSM7fz1FihDLyb_QxLGheo_6CuNXIE', authDomain: 'pharmacy-tph.firebaseapp.com', projectId: 'pharmacy-tph' });</script>
 <script>
 (function () {
   // PIN ทีมประกัน (เก็บเฉพาะ SHA-256) — คนละชุดกับ PIN ห้องยาใน index.html
@@ -73,11 +69,7 @@ button { width: 100%; padding: 13px; background: var(--primary); color: #fff; bo
     e.preventDefault();
     const st = fail(), now = Date.now();
     if (st.lockUntil > now) { show(`🔒 ล็อกชั่วคราว กรุณารอ ${Math.ceil((st.lockUntil - now) / 60000)} นาที`); return; }
-    // login ฐานข้อมูล (lib/tph-auth.js) — 'off' = PIN อย่างเดียวแบบเดิม
-    const A = window.TphAuth && TphAuth.on ? TphAuth : null;
-    const fb = A ? await A.login(pin.value.trim(), ['ins']) : null, strict = !!A && A.mode === 'required';
-    if (strict && fb !== 'ok' && fb !== 'wrong') { show(A.MSG[fb]); return; }
-    if (fb === 'ok' || (!strict && await sha256(pin.value.trim()) === PIN_HASH)) {
+    if (await sha256(pin.value.trim()) === PIN_HASH) {
       LS(FAIL_KEY, null); LS(AUTH_KEY, '1');
       location.replace(nextUrl());
       return;

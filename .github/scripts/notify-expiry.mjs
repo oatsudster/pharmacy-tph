@@ -53,19 +53,9 @@ function fsFieldsToJs(fields) {
   return out;
 }
 
-// login ฐานข้อมูล (F01) — secret FB_SYNC_PASSWORD ของบัญชี sync · ไม่ได้ตั้ง = เรียกแบบไม่ login เหมือนเดิม (ใช้ได้จนกว่าจะเปลี่ยน rules)
-async function fsHeaders() {
-  const password = process.env.FB_SYNC_PASSWORD;
-  if (!password) return {};
-  const r = await fetch('https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=' + FIREBASE_API_KEY, { method: 'POST', headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ email: 'sync@pharmacy-tph.firebaseapp.com', password, returnSecureToken: true }) });
-  if (!r.ok) throw new Error('login ฐานข้อมูลไม่สำเร็จ: HTTP ' + r.status);
-  return { Authorization: 'Bearer ' + (await r.json()).idToken };
-}
-
 async function loadFirestoreState() {
   const url = `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/(default)/documents/${DOC_PATH}?key=${FIREBASE_API_KEY}`;
-  const res = await fetch(url, { headers: await fsHeaders() });
+  const res = await fetch(url);
   if (res.status === 404) {
     // ยังไม่เคยมีการแก้ไขใดๆ เลย — ใช้ค่าเริ่มต้นว่าง (เหมือน loadLocalState() ตอนไม่มีข้อมูล)
     return { overrides: {}, extras: [], removed: [] };
