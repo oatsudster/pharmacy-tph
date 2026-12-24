@@ -44,15 +44,15 @@ test('หน้าต่างเภสัชกร: ยาที่มีจำ
     assert.equal(r.length, 2);
     assert.equal(by('SODAMINT').pd, true);
     assert.doesNotMatch(by('SODAMINT').tag, /แพทย์ใส่/);
-    assert.match(by('SODAMINT').need, /1 ขวด \+ 2 ซอง \+ 20 เม็ด/);   // 30×6 = 180 = 100 + 2×30 + 20 (นัดลงท้าย 0 ไม่ +1 ผู้ใช้ขอ 2026-12-08 เดิม 186)
+    assert.match(by('SODAMINT').need, /1 ขวด \+ 2 ซอง \+ 26 เม็ด/);   // (30+1)×6 = 186 = 100 + 2×30 + 26 (+1 วันเสมอ ผู้ใช้ขอ 2026-12-24)
     assert.equal(by('FERROUS').pd, true);
-    assert.match(by('FERROUS').need, /^1 ซอง(?! \+)/);               // 30 = 1 ซอง (นัดลงท้าย 0 ไม่ +1 ผู้ใช้ขอ 2026-12-08 เดิม 31)
+    assert.match(by('FERROUS').need, /^1 ซอง \+ 1 เม็ด/);              // 31 = 30 + 1 (+1 วันเสมอ ผู้ใช้ขอ 2026-12-24)
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
 
 // HN จริง 2026-12-09 (ข้อมูลสมมติแทน): losec เหลือ 20 เม็ด แพทย์ key 113 มาเองตามนัด → ต้องปรับ ไม่ใช่ "ตามแพทย์"
-//   นัด 113 วัน → คิด 115 วัน (ปัดเต็มเลข 5 ถ้าห่าง ≤ 2 วัน) − เหลือ 20 = 95 · แพทย์ key เกินนัด (amlodipine 200) ก็ปรับลง
+//   นัด 113 วัน → คิด 114 วัน (+1 เสมอ ผู้ใช้ขอ 2026-12-24 เดิมปัดเป็น 115) − เหลือ 20 = 94 · แพทย์ key เกินนัด (amlodipine 200) ก็ปรับลง
 //   cetirizine 10 ที่แพทย์ใส่มา ก็คำนวณตามนัดเหมือนยาเม็ดอื่น (มีช่องใช้/วัน ให้ จพ. ลบ/แก้เองได้)
 for (const mode of ['tech', 'rph']) {
   test(`หน้าต่างลอย ${mode}: ยาที่แพทย์ key จำนวนมาเองคำนวณตามนัด − ยาเหลือ (ยกเลิกกฎ "ตามแพทย์" 2026-12-09)`, async () => {
@@ -91,9 +91,9 @@ for (const mode of ['tech', 'rph']) {
       const by = n => r.find(x => x.name.toUpperCase().includes(n));
       assert.equal(r.length, 3);
       for (const x of r) { assert.equal(x.pd, true, x.name); assert.doesNotMatch(x.tag + x.need, /แพทย์|ตามแพทย์/, x.name); }
-      assert.match(by('LOSEC').need, /^95/);        // 115 − 20 (เดิมกฎ 2026-12-09 เช้า: 113 − 20 = 93 "ตามแพทย์")
-      assert.match(by('AMLODIPINE').need, /^115/);  // แพทย์ key 200 เกินนัด → ปรับลงตามนัด
-      assert.match(by('CETIRIZINE').need, /^115/);
+      assert.match(by('LOSEC').need, /^94/);        // 114 − 20 (เดิมกฎ 2026-12-09 เช้า: 113 − 20 = 93 "ตามแพทย์")
+      assert.match(by('AMLODIPINE').need, /^114/);  // แพทย์ key 200 เกินนัด → ปรับลงตามนัด
+      assert.match(by('CETIRIZINE').need, /^114/);
       assert.deepEqual(errors, []);
     } finally { await browser.close(); }
   });
