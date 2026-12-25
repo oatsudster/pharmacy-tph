@@ -38,3 +38,41 @@ test('Smart Pharmacy: "รับประทานครั้ง 1 เม็ด
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
+
+// ผู้ใช้แจ้ง 2026-12-25: SeRoflo MDI ขึ้น "เปลี่ยนวิธีใช้ 2 puff bid→2 puff bid" — HOSxP มีรหัสวิธีใช้ 2 puff bid สองข้อความ
+//   วิธีใช้ที่ย่อได้ตัวย่อเดียวกัน = วิธีใช้เดิม (ทุกยา ไม่ใช่แค่ยาพ่น) · ย่อไม่ได้ = เทียบข้อความเหมือนเดิม
+test('Smart Pharmacy: ตัวย่อวิธีใช้เหมือนกัน (2 puff bid→2 puff bid) ไม่นับเปลี่ยนวิธีใช้ · จำนวนพ่น/มื้อ/หมายเหตุเปลี่ยนยังจับได้', async () => {
+  const browser = await chromium.launch();
+  try {
+    const ctx = await browser.newContext();
+    await ctx.route('**/*', r => r.request().url().startsWith('file:') ? r.continue() : r.abort());
+    await ctx.addInitScript(() => localStorage.setItem('tph_auth_v1', '1'));
+    for (const file of ['clinic.html', 'rx-sticker.html']) {
+      const page = await ctx.newPage();
+      await page.goto(pathToFileURL(path.join(ROOT, file)).href); await page.waitForTimeout(500);
+      const r = await page.evaluate(() => {
+        const D = {
+          sero: { icode: '1540011', name: 'SeRoflo   (MDI)', strength: '25/125 mcg./dose', units: 'หลอด', form: 'INHALER', qty: 1 },
+          caco: { icode: '1000060', name: 'calcium carbonate', strength: '1 gm.', units: 'เม็ด', form: 'TABLETS', qty: 90 },
+          mixt: { icode: '1000190', name: 'Mixtard (ขวด)', strength: '100 iu/ml', units: 'ขวด', form: 'INJECTION', qty: 1 },
+        };
+        const run = (k, prevUse, todayUse) => tphSmartRx.analyze({ today: [{ ...D[k], usage: todayUse }],
+          visits: [{ vn: '690819000001', date: '2026-08-19', drugs: [{ ...D[k], usage: prevUse }] }] }).changes.map(c => c.type);
+        const A = 'กดพ่นยาทางปาก  2 ที แต่ละครั้งเว้นช่วงห่าง 3 นาที วันละ 2 เวลา เช้า-เย็น', B = 'พ่นทางปาก 2 ที วันละ 2 ครั้ง เช้า เย็น';
+        return {
+          same: [run('sero', A, B), run('sero', B, A),
+            run('sero', 'สูดลมหายใจเข้าทางปากพร้อมกดยา 1 ครั้ง วันละ 2 เวลา เช้า-เย็น', 'พ่นทางปาก 1 ที วันละ 2 ครั้ง เช้า เย็น'),
+            run('caco', 'รับประทาน ครั้งละ 1 เม็ด วันละ 3 ครั้ง หลังอาหาร เช้า-เที่ยง-เย็น', 'รับประทาน 1 เม็ด วันละ 3 ครั้ง หลังอาหารเช้า กลางวัน เย็น'),
+            run('mixt', 'ฉีดเข้าใต้ผิวหนัง ก่อนอาหาร เช้า 20 ยูนิต เย็น 12 ยูนิต', 'ฉีดเข้าใต้ผิวหนัง 20 ยูนิต ก่อนอาหารเช้า 12 ยูนิต ก่อนอาหารเย็น')],
+          changed: [run('sero', A, 'พ่นทางปาก 1 ที วันละ 2 ครั้ง เช้า เย็น'),
+            run('sero', 'พ่นทางปาก 1 ที วันละ 2 ครั้ง เช้า เย็น', 'พ่นทางปาก 1 ที วันละ 1 ครั้ง ก่อนนอน'),
+            run('sero', A, A + ' Via Spacer'),
+            run('mixt', 'ฉีดเข้าใต้ผิวหนัง ก่อนอาหาร เช้า 20 ยูนิต เย็น 12 ยูนิต', 'ฉีดเข้าใต้ผิวหนัง 20 ยูนิต ก่อนอาหารเช้า 14 ยูนิต ก่อนอาหารเย็น')].map(x => x.length),
+        };
+      });
+      assert.deepEqual(r.same, [[], [], [], [], []], file);
+      assert.deepEqual(r.changed, [1, 1, 1, 1], file);
+      await page.close();
+    }
+  } finally { await browser.close(); }
+});
