@@ -384,3 +384,37 @@ test('Pre-admit: ⚠️ น่าจะ admit (สั่ง Electrolyte ฯล�
   assert.deepEqual(errors, []);
   await ctx.close();
 });
+
+// ผู้ใช้ยืนยัน 2026-12-25: ยาพ่น MDI แก้หอบติ๊กให้ถึง 120 วันเหมือนกันทุกวิธีใช้ — เดิม "เวลามีอาการหอบ" ติ๊กแค่ 7 วัน แต่ "เวลาเหนื่อย, หอบ" 120 วัน
+//   ยาพ่นแบบ NB ใน รพ. / ยาบรรเทาอาการอื่น / สั่ง stat ยังใช้กติกาเดิม
+test('ยาเดิม MR: ยาพ่น MDI แก้หอบ (เมื่อมีอาการ) ติ๊กให้ถึง 120 วัน · NB/ยาแก้ปวด/stat ไม่เปลี่ยน', async () => {
+  const { ctx, page, errors } = await openPage();
+  const r = await page.evaluate(() => {
+    const on = (o, date) => mdPick([Object.assign({ icode: 'm1', strength: '', qty: '1', dep: 'นัด คลินิก COPD', date }, o)], '2026-12-01', true)[0].on;
+    const sal = { name: 'SALBUTAMOL(ventolin) MDI', units: 'ขวด MDI (200 dose)', form: 'Solution' }, ber = { name: 'BERODUAL ( MDI ) inhaler', units: 'กล่อง', form: 'POWDERS' };
+    const U = ['กดพ่นยาทางปาก 2 ที แต่ละครั้งเว้นช่วงห่าง 3 นาที เวลามีอาการหอบ ทุก 4 ชั่วโมง', 'พ่นทางปาก 4 ที ทุก 4 ชั่วโมง เวลาเหนื่อย, หอบ',
+      'กดพ่นยาทางปาก 2 ที ทุก 20 นาที ใน 1 ชั่วโมงแรกหากยังหอบ หลังจากนั้นพ่นยาทางปากทุก4ชั่วโมงเมื่อมีอาการ'];
+    const each = date => U.flatMap(usage => [sal, ber].map(d => on({ ...d, usage }, date)));
+    // visit เดียวกัน/ใหม่กว่ามียาพ่น NB ตัวเดียวกัน (พบ 25 จาก 313 visit) — MDI ที่ผู้ป่วยเอากลับบ้านต้องยังติ๊ก · ยาเม็ดตัวเดียวกันที่ใหม่กว่ายังชนะตามเดิม
+    const two = (a, b) => Object.fromEntries(mdPick([a, b].map((d, i) => ({ icode: 'k' + i, strength: '', qty: '1', dep: 'นัด คลินิก COPD', date: '2026-10-01', ...d })), '2026-12-01', true).map(d => [d.icode, d.on]));
+    const nb = { name: 'BERODUAL', units: 'dose', form: 'SOLUTIONS', usage: 'พ่นทางปาก 1 Nebule' };
+    // เพิ่มจาก visit อื่นเอง: ยาพ่น MDI ติ๊กให้ ยาแก้ปวดไม่ติ๊ก
+    MD = { x: { hn: '9999001', an: '690000001' }, items: [] };
+    MDV = { visits: [{ vn: '1', date: '2026-09-01', items: [{ icode: 'm1', vn: '1', date: '2026-09-01', qty: '1', usage: U[0], ...ber },
+      { icode: 'm2', vn: '1', date: '2026-09-01', qty: '10', name: 'TRAMADOL HCl(tramal)', units: 'แคปซูล', form: 'CAPSULE', usage: 'รับประทาน 1 เม็ด ทุก 6 ชั่วโมง เวลามีอาการปวด' }] }] };
+    mdvAdd(0);
+    return {
+      d90: each('2026-09-02'), d150: each('2026-07-04'),
+      neb: on({ name: 'BERODUAL', units: 'ขวด', form: 'SOLUTIONS', usage: 'พ่นยา 2 ซีซี + น้ำเกลือ 2 ซีซี ทุก 4 ชม. เมื่อมีอาการ' }, '2026-11-01'),
+      pain: on({ name: 'TRAMADOL HCl(tramal)', units: 'แคปซูล', form: 'CAPSULE', qty: '10', usage: 'รับประทาน 1 เม็ด ทุก 6 ชั่วโมง เวลามีอาการปวด' }, '2026-11-01'),
+      stat: on({ ...sal, usage: 'พ่นทางปาก 4 ที ทันที' }, '2026-11-30'),
+      added: MD.items.map(d => d.on),
+      nbFirst: two(nb, { ...ber, usage: U[0] }), nbNewer: two({ ...ber, usage: U[0] }, { ...nb, date: '2026-10-20' }),
+      tabNewer: two({ ...sal, usage: U[0] }, { name: 'SALBUTAMOL', units: 'เม็ด', form: 'TABLETS', usage: 'รับประทาน 1 เม็ด วันละ 3 ครั้ง หลังอาหาร เช้า-เที่ยง-เย็น', qty: '180', date: '2026-10-20' }),
+    };
+  });
+  assert.deepEqual(r, { d90: Array(6).fill(true), d150: Array(6).fill(false), neb: false, pain: false, stat: false, added: [true, false],
+    nbFirst: { k0: false, k1: true }, nbNewer: { k0: true, k1: false }, tabNewer: { k0: false, k1: true } });
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});

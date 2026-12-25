@@ -1181,7 +1181,9 @@ function mrFit(pa) {
 // เลือกยา: ครั้งล่าสุดของแต่ละตัว (icode; ตัวยาเดียวกันต่างความแรง = เอาครั้งล่าสุด) ติ๊กให้ถ้าจำนวนที่ได้รับใช้ถึงวัน admit
 //   ยาเรื้อรัง: วันที่ได้ + จำนวนวันที่ยาพอ + 30 วัน ≥ admit (คำนวณจำนวน/วันไม่ได้ = ได้ภายใน 120 วัน)
 //   ยาบรรเทาอาการ/ปฏิชีวนะ (tphSmartRx.isChronic = false): ยายังเหลือถึงวัน admit (คำนวณไม่ได้ = ได้ภายใน 7 วัน)
+//   ยาพ่น MDI แก้หอบ (เมื่อมีอาการ): ได้ภายใน 120 วันเหมือนยาเรื้อรัง — ผู้ป่วยหอบหืด/COPD มีติดตัวอยู่ (ผู้ใช้ยืนยัน 2026-12-25)
 //   ไม่ติ๊ก: ยาฉีด/ยาที่ใช้ครั้งเดียวใน รพ., "ยาเดิม…" (ยาที่ผู้ป่วยนำมาเอง)
+const mdIsMdi = d => OPDSUM_MDI.test([d.name, d.namePrint, d.units].join(' '));
 let MD = null;
 const MD_CAL_DEF = { rowH: 8.5, c1: 60, top: 0 };
 function mdCal() { try { return Object.assign({}, MD_CAL_DEF, JSON.parse(localStorage.getItem('mr_md_cal') || '{}')); } catch (e) { return Object.assign({}, MD_CAL_DEF); } }
@@ -1213,19 +1215,22 @@ function mdPick(items, reg, chronicSrc) {
   const list = [...latest.values()].map(d => Object.assign({}, d, { usage: mdClean(d.usage) }));
   // ตัวยาเดียวกันคนละ icode (เปลี่ยนความแรง/ยี่ห้อ) — ติ๊กเฉพาะครั้งล่าสุด
   const newest = new Map();
-  list.forEach(d => { const k = key(d); if (!newest.has(k) || d.date > newest.get(k).date) newest.set(k, d); });
+  // ยาพ่น NB ใน รพ. ไม่แทน MDI ตัวเดียวกันที่เอากลับบ้าน แม้ใบเดียวกัน/ใหม่กว่า (2026-12-25)
+  const isNeb = d => !mdIsMdi(d) && OPDSUM_NEB.test([d.name, d.strength, d.form, d.units, d.usage].join(' '));
+  const wins = (d, o) => mdIsMdi(o) && isNeb(d) ? false : mdIsMdi(d) && isNeb(o) ? true : d.date > o.date;
+  list.forEach(d => { const k = key(d); if (!newest.has(k) || wins(d, newest.get(k))) newest.set(k, d); });
   const INJ_ONCE = /\binj|ฉีด|\bIV\b|\bIM\b|\bamp\b|\bNSS\b|ทันที|\bstat\b/i;
   return list.map(d => {
-    const chronic = SR ? SR.isChronic(d) : true;
+    const chronic = SR ? SR.isChronic(d) : true, keep = chronic || mdIsMdi(d);
     const pd = SR ? SR.perDayInfo(d) : {};
     const supply = pd.units > 0 && +d.qty > 0 ? Math.floor(+d.qty / pd.units) : null;
     const age = mdDays(d.date, reg);
-    let on = supply != null ? age <= supply + (chronic ? 30 : 0) : age <= (chronic ? 120 : 7);
+    let on = supply != null ? age <= supply + (keep ? 30 : 0) : age <= (keep ? 120 : 7);
     let why = supply != null ? `ยาพอ ${supply} วัน` : '';
     if (mdOff(d) && newest.get(key(d)) === d) { on = true; why = 'แพทย์สั่งหยุด (off) — พิมพ์ให้แพทย์ทราบ'; }
     else if (SR && SR.isOldMed(d)) { on = false; why = 'ยาที่ผู้ป่วยนำมาเอง'; }
     else if (INJ_ONCE.test([d.name, d.form, d.usage].join(' ')) && !chronic) { on = false; why = 'ยาฉีด/ใช้ใน รพ.'; }
-    else if (newest.get(key(d)) !== d) { on = false; why = 'มีรายการใหม่กว่าของตัวยาเดียวกัน'; }
+    else if (newest.get(key(d)) !== d) { on = false; why = isNeb(d) && mdIsMdi(newest.get(key(d))) ? 'ยาพ่น NB ใน รพ. — มี MDI ตัวเดียวกัน' : 'มีรายการใหม่กว่าของตัวยาเดียวกัน'; }
     else if (dcDate && !isDc(d) && d.date < dcDate && !dcKeys.has(key(d))) { on = false; why = `ไม่อยู่ในยากลับบ้านครั้งล่าสุด (D/C ${thIso(dcDate)})`; }
     return Object.assign(d, { on, why, chronic, age });
   }).sort((a, b) => (b.on - a.on) || (b.chronic - a.chronic) || b.date.localeCompare(a.date) || mdName(a).localeCompare(mdName(b)));
@@ -1448,7 +1453,7 @@ function mdvAdd(i) {
   const onKeys = new Set(MD.items.filter(x => !x.ext && x.on).map(key));
   const add = v.items.filter(d => !mdvHas(v, d)).map(d => {
     const chronic = SR ? SR.isChronic(d) : true, dup = onKeys.has(key(d));
-    return Object.assign({}, d, { usage: mdClean(d.usage), added: true, on: chronic && !dup, chronic,
+    return Object.assign({}, d, { usage: mdClean(d.usage), added: true, on: (chronic || mdIsMdi(d)) && !dup, chronic,
       why: 'เพิ่มจาก visit อื่น' + (dup ? ' — มีตัวยาเดียวกันติ๊กอยู่แล้ว' : '') });
   });
   const at = MD.items.findIndex(x => x.ext);
