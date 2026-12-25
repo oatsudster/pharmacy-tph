@@ -199,4 +199,22 @@ test('หัว MR: โรคประจำตัวยาวไม่เบี
   assert.doesNotMatch(r.text, /Rx Note|ยาเหลือที่บ้าน/);
 });
 
+// พบตอนตรวจ 2026-12-25 (ผู้ใช้ยืนยันให้แก้): "… Via Spacer" หายจากตัวย่อ เหลือแค่ "3 puff bid" — คำสั่งต้องไม่หายจากสติกเกอร์
+test('ยาพ่น "Via Spacer" ไม่หายจากตัวย่อ และไม่ล้นดวง (HMe + OPD)', async () => {
+  const r = await ev(() => {
+    const U = 'กดพ่นยาทางปาก 3 ที แต่ละครั้งเว้นช่วงห่าง 3 นาที วันละ 2 เวลา เช้า-เย็น';
+    const items = () => [T.it('SeRoflo (MDI) 25/125 mcg./dose', U, 'Via Spacer', { icode: '1540011', units: 'หลอด', qty: 2 }),
+      T.it('SimVastatin(zocor) (NL)', 'รับประทานครั้งละ 1 เม็ด', 'วันละ 1 ครั้ง ก่อนนอน')];
+    const h = T.hme(items()), hb = T.bad(h), ht = h.map(x => x.textContent).join(' '), o = T.opd(items());
+    return { plain: mdAbbr(U), spacer: mdAbbr(U + ' Via Spacer'), prn: mdAbbr('พ่นทางปาก 2 ที เวลาเหนื่อย, หอบ (ผ่าน spacer)'),
+      other: mdAbbr('พ่นทางปาก 2 ที วันละ 2 ครั้ง เช้า เย็น off if tremor'), hb, ht, ob: T.bad(o), ot: o.map(x => x.textContent).join(' ') };
+  });
+  assert.equal(r.plain, '3 puff bid');
+  assert.equal(r.spacer, '3 puff bid via spacer');
+  assert.equal(r.prn, '2 puff prn via spacer');
+  assert.equal(r.other, 'พ่นทางปาก 2 ที วันละ 2 ครั้ง เช้า เย็น off if tremor');   // คำอังกฤษอื่นที่ไม่รู้จัก = ข้อความเดิม
+  assert.match(r.ht, /3 puff bid via spacer/); assert.match(r.ot, /3 puff bid via spacer/);
+  assert.deepEqual(r.hb, []); assert.deepEqual(r.ob, []);
+});
+
 test('ไม่มี error ในหน้า', () => { assert.deepEqual(errors, []); });

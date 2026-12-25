@@ -76,3 +76,28 @@ test('Smart Pharmacy: ตัวย่อวิธีใช้เหมือน�
     }
   } finally { await browser.close(); }
 });
+
+// พบตอนตรวจ 2026-12-25 (ผู้ใช้ยืนยันให้แก้): ยาพ่นแก้หอบ "เวลาเหนื่อย, หอบ" = ใช้เมื่อมีอาการ เหมือน "เวลามีอาการหอบ" — เดิมขึ้น 🆕 ยาใหม่
+//   แก้เฉพาะการเทียบกับ visit ก่อน — isChronic เดิม (ติ๊กสติกเกอร์ยาเดิม MR / บอท /med) ต้องไม่เปลี่ยน
+test('Smart Pharmacy: ยาพ่นแก้หอบ "เวลาเหนื่อย, หอบ" ไม่ขึ้นยาใหม่/หยุดยา · ยาพ่นใช้ประจำที่เพิ่มใหม่ยังขึ้น', async () => {
+  const browser = await chromium.launch();
+  try {
+    const ctx = await browser.newContext();
+    await ctx.route('**/*', r => r.request().url().startsWith('file:') ? r.continue() : r.abort());
+    await ctx.addInitScript(() => localStorage.setItem('tph_auth_v1', '1'));
+    const page = await ctx.newPage();
+    await page.goto(pathToFileURL(path.join(ROOT, 'clinic.html')).href); await page.waitForTimeout(500);
+    const r = await page.evaluate(() => {
+      const amlo = { icode: '1490004', name: 'Amlodipine', strength: '5 mg.', units: 'เม็ด', form: 'TABLETS', qty: 113, usage: 'รับประทาน 1 เม็ด วันละ 1 ครั้ง หลังอาหารเช้า' };
+      const bero = usage => ({ icode: '1540099', name: 'BERODUAL ( MDI ) inh', strength: '', units: 'หลอด', form: 'INHALER', qty: 1, usage });
+      const run = (prev, today) => tphSmartRx.analyze({ today: [amlo, ...today], visits: [{ vn: '690819000001', date: '2026-08-19', drugs: [amlo, ...prev] }] }).changes.map(c => c.type);
+      const P1 = 'สูดลมหายใจเข้าทางปากพร้อมกดยา 1 ครั้ง ทุก 4 ชั่วโมง เวลามีอาการหอบ', P2 = 'พ่นทางปาก 1 ที ทุก 4 ชั่วโมง เวลาเหนื่อย, หอบ';
+      return {
+        toNew: run([bero(P1)], [bero(P2)]), toOld: run([bero(P2)], [bero(P1)]),
+        regular: run([], [bero('พ่นทางปาก 1 ที วันละ 2 ครั้ง เช้า เย็น')]),
+        chronic: tphSmartRx.isChronic(bero(P2)),
+      };
+    });
+    assert.deepEqual(r, { toNew: [], toOld: [], regular: ['new'], chronic: true });
+  } finally { await browser.close(); }
+});
